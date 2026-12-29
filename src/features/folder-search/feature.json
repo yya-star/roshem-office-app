@@ -1,0 +1,7 @@
+{
+  "name": "חיפוש בתיקייה",
+  "what": "מילים בכל קובצי Word ורושם שבתיקייה של המסמך, בגוף ובהערות, ופתיחה בחלון נוסף",
+  "tests": ["folder"],
+  "host": ["foldersearch.go", "foldersearch_test.go"],
+  "uses": []
+}

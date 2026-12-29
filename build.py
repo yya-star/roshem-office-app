@@ -1,0 +1,144 @@
+"""Build Roshem Office into dist/: the editor core with Roshem's add-on, the editor UI, the converter, the pane and the host.
+
+    python build.py            everything
+    python build.py core pane  only these parts: core, ui, converter, pane, host, slim (last), installer (only by name)
+    ROSHEM_DIST=dist-next      another output folder
+"""
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+SRC, UP = ROOT / 'src', ROOT / 'upstream'
+# כשהתוכנה פתוחה אי אפשר להחליף אותה, ואז בונים לתיקייה אחרת
+DIST = ROOT / os.environ.get('ROSHEM_DIST', 'dist')
+VERSION = re.search(r'[\d.]+', (ROOT / 'TAG.txt').read_text(encoding='utf-8')).group().split('.')
+
+
+def fresh(source, target, ignore=None):
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(source, target, ignore=ignore)
+
+
+def release():
+    return (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+
+
+def core():
+    env = dict(os.environ, PYTHONUTF8='1', PRODUCT_VERSION='.'.join(VERSION[:3]), BUILD_NUMBER=VERSION[3])
+    subprocess.run([sys.executable, 'build.py', '--product', 'word', '--addon', str(SRC / 'addon')],
+                   cwd=UP / 'sdkjs/build', env=env, check=True)
+    # השפות והמנועים של דפדפנים ישנים לא נטענים ב־Edge וב־Chrome
+    fresh(UP / 'sdkjs/deploy/sdkjs', DIST / 'editors/sdkjs', shutil.ignore_patterns('*_ie.js', 'cell', 'slide', 'pdf', 'visio', '*_native.js', 'Native'))
+    # בלי הערות ורווחים: הקובץ יורד בשליש, ונטען מהר יותר
+    subprocess.run([shutil.which('node') or 'node', '--max-old-space-size=6000', str(SRC / 'minify.cjs'), str(UP / 'web-apps/build/node_modules/terser'),
+                    str(DIST / 'editors/sdkjs/word/sdk-all.js')], check=True)
+
+
+def ui():
+    fresh(UP / 'web-apps/deploy/web-apps', DIST / 'editors/web-apps', shutil.ignore_patterns('monaco'))
+    loc = DIST / 'editors/web-apps/apps/documenteditor/main/locale'
+    for f in loc.glob('*.json'):
+        if f.stem not in ('he', 'en'):
+            f.unlink()
+    # ניסוחים שתורגמו שם בטעות או בלי ההקשר
+    he = loc / 'he.json'
+    words, ours = (json.loads(p.read_text(encoding='utf-8')) for p in (he, SRC / 'he.json'))
+    # גם מה שיש רק באנגלית: בעברית הכיתוב היה נשאר ריק
+    english = json.loads((loc / 'en.json').read_text(encoding='utf-8'))
+    unknown = ours.keys() - words.keys() - english.keys()
+    if unknown:
+        sys.exit(f'src/he.json: no such keys: {sorted(unknown)}')
+    he.write_text(json.dumps(words | ours, ensure_ascii=False), encoding='utf-8')
+
+
+def converter():
+    fresh(ROOT / 'app/converter', DIST / 'converter')
+    for d in (DIST / 'converter/empty').iterdir():
+        if d.name != 'he-IL':
+            shutil.rmtree(d)
+    (DIST / 'fonts').mkdir(exist_ok=True)
+    shutil.copy2(ROOT / 'app/fonts/ASC.ttf', DIST / 'fonts')
+    subprocess.run([sys.executable, str(SRC / 'fonts.py'), str(engine() / 'vendor'), str(DIST / 'fonts')], check=True)
+    shutil.copy2(ROOT / 'app/LICENSE.txt', DIST / 'LICENSE-ONLYOFFICE.txt')
+    shutil.copy2(ROOT / 'app/3DPARTYLICENSE.txt', DIST)
+
+
+def engine():
+    """מנוע העימוד: מגרסה מתויגת של רושם, ולא מתיקיית העבודה שלו, שיש בה גם מה שעוד לא נבדק"""
+    tag = (ROOT / 'ENGINE.txt').read_text(encoding='utf-8').strip()
+    target = ROOT / 'engine'
+    if (target / 'TAG').exists() and (target / 'TAG').read_text(encoding='utf-8') == tag:
+        return target / 'source'
+    data = subprocess.run(['git', '-C', str(ROOT.parent / 'code'), 'archive', tag, 'source/src', 'source/vendor'], check=True, capture_output=True).stdout
+    if target.exists():
+        shutil.rmtree(target)
+    with tarfile.open(fileobj=io.BytesIO(data)) as t:
+        t.extractall(target, filter='data')
+    (target / 'TAG').write_text(tag, encoding='utf-8')
+    return target / 'source'
+
+
+def pane():
+    subprocess.run([sys.executable, str(SRC / 'pane/build.py'), str(engine()), str(DIST / 'pane')], check=True)
+    # דפים, עיצוב וסמל בראש התיקייה; הקוד באותו מבנה כמו במקור, ולכן הייבוא בין הקבצים עובד בלי שינוי
+    out = DIST / 'ui'
+    if out.exists():
+        shutil.rmtree(out)
+    for d in (SRC / 'ui', SRC / 'shared', *sorted(SRC.glob('features/*/window'))):
+        for f in sorted(d.iterdir()):
+            to = out / f.relative_to(SRC) if f.suffix == '.js' else out / f.name
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, to)
+
+
+def host():
+    go = shutil.which('go') or r'C:\Program Files\Go\bin\go.exe'
+    subprocess.run([go, 'build', '-tags', 'production', '-trimpath', '-ldflags', f'-s -w -H windowsgui -X main.version={release()} -X main.built={date.today():%d.%m.%Y}', '-o', str(DIST / 'roshem-office.exe'), '.'],
+                   cwd=SRC / 'host', check=True)
+    shutil.copy2(SRC / 'host/fonts.txt', DIST)
+    subprocess.run([sys.executable, str(SRC / 'notices.py'), go, str(engine() / 'vendor'), str(DIST)], check=True)
+    (DIST / 'LICENSE-Wails.txt').unlink(missing_ok=True)
+
+
+def slim():
+    subprocess.run([sys.executable, str(SRC / 'slim.py'), str(DIST)], check=True)
+
+
+def installer():
+    nsis = shutil.which('makensis') or r'C:\Program Files (x86)\NSIS\makensis.exe'
+    version = release()
+    subprocess.run([nsis, '-V2', '-INPUTCHARSET', 'UTF8', f'-DVERSION={version}', '-DNUMBER=' + '.'.join((version.split('.') + ['0', '0'])[:4]), f'-DSRC={SRC}', f'-DDIST={DIST}',
+                    f'-DOUTFILE={ROOT / f"Roshem-Office-Setup-{version}.exe"}', str(SRC / 'installer/setup.nsi')], check=True)
+
+
+
+def source():
+    """קוד המקור שנמסר יחד עם המתקין, כמו שהרישיון דורש"""
+    name = f'Roshem-Office-source-{release()}'
+    engine()
+    with zipfile.ZipFile(ROOT / f'{name}.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+        for f in ('README-SOURCE.md', 'VERSION', 'TAG.txt', 'ENGINE.txt', 'build.py', 'check.py', 'docs/FEATURES.md'):
+            z.write(ROOT / f, f'{name}/{f}')
+        z.write(ROOT / 'app/LICENSE.txt', f'{name}/LICENSE.txt')
+        z.write(DIST / 'NOTICE.txt', f'{name}/NOTICE.txt')
+        for d in ('src', 'engine', 'tests'):
+            for f in sorted((ROOT / d).rglob('*')):
+                if f.is_file() and '__pycache__' not in f.parts:
+                    z.write(f, f'{name}/{f.relative_to(ROOT).as_posix()}')
+
+
+PARTS = {f.__name__: f for f in (core, ui, converter, pane, host, slim, installer, source)}
+DIST.mkdir(exist_ok=True)
+for name in sys.argv[1:] or [p for p in PARTS if p not in ('installer', 'source')]:
+    PARTS[name]()
+    print('built', name, flush=True)

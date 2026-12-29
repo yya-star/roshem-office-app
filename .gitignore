@@ -1,0 +1,10 @@
+/upstream/
+/app/
+/dist*/
+/tmp/
+/fixtures/
+node_modules/
+__pycache__/
+*.exe
+*.zip
+*.log

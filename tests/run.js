@@ -9,6 +9,7 @@ const suites = JSON.parse(fs.readFileSync(path.join(__dirname, 'suites.json'), '
 const flag = (name, base) => process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1] || base
 const jobs = +flag('jobs', 2), dist = flag('dist', process.env.ROSHEM_DIST || 'dist-next')
 const LONGEST = 200000
+let skipped = 0
 // הבדיקות מוצאות את מה שמסביבן לפי התיקייה שלהן, ולכן העותק עומד לידה
 const frozen = process.argv.includes('--freeze')
 // cpSync של Node קורסת ב־Windows כשיש בנתיב אותיות עבריות
@@ -33,7 +34,21 @@ const wanted = process.argv.slice(2).filter(a => !a.startsWith('--')).flatMap(na
 })
 const names = [...new Set(wanted.length ? wanted : Object.keys(suites))]
 
+// המסמכים שבדיקה צריכה ואינם בתיקייה. בלעדיהם היא לא רצה, ונאמר למה
+function missing(name) {
+  return suites[name].args.flatMap(a => {
+    if (a.startsWith('@many')) return fs.existsSync(path.join(docs, 'many')) ? [] : ['many/']
+    return !a.startsWith('@') && /\.\w+$/.test(a) && !fs.existsSync(path.join(docs, a)) ? [a] : []
+  })
+}
+
 function run(name) {
+  const lacking = missing(name)
+  if (lacking.length) {
+    skipped++
+    console.log(`skip ${name} · חסר ב־fixtures: ${lacking.join(', ')} (python tests/make-all.py)`)
+    return Promise.resolve(false)
+  }
   const own = path.join(work, name), temp = path.join(own, 'temp'), t = suites[name]
   fs.rmSync(own, { recursive: true, force: true, maxRetries: 5 })
   fs.mkdirSync(temp, { recursive: true })
@@ -80,6 +95,7 @@ function run(name) {
   await Promise.all(Array.from({ length: jobs }, next))
   // בדיקות מהירות נמדדות כשאין עומס
   for (const n of names.filter(n => suites[n].alone)) if (await run(n)) good++
-  console.log(`${good}/${names.length} · ${Math.round((Date.now() - start) / 1000)}s`)
-  process.exitCode = good === names.length ? 0 : 1
+  console.log(`${good}/${names.length - skipped} · ${Math.round((Date.now() - start) / 1000)}s${skipped ? ` · דולגו ${skipped}` : ''}`)
+  // דילוג אינו כישלון, אבל הרצה שבה לא רצה אף בדיקה אינה הצלחה
+  process.exitCode = good && good === names.length - skipped ? 0 : 1
 })()

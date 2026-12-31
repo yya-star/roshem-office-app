@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# בדיקות על Windows. העורך והממיר נלקחים מקובץ ההתקנה האחרון שפורסם, והחלונית, הממשק והמפעיל נבנים מהענף.
+# לא בונה קובץ התקנה ולא מפרסם דבר
+name: בדיקות
+
+on:
+  pull_request:
+    branches: [next]
+  push:
+    branches: [next]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      RELEASE: v0.14-beta
+      SETUP: Roshem-Office-Setup-0.14.exe
+      SHA256: 8f6bfb13dc85c144861b80a52d3359bf3623f656f99d65486fa367f8adcf4036
+      PYTHONUTF8: '1'
+      ROSHEM_DIST: dist
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache-dependency-path: src/host/go.sum
+
+      - name: התוכנה שפורסמה, לתיקייה dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:RELEASE --pattern $env:SETUP --dir $env:RUNNER_TEMP
+          $setup = Join-Path $env:RUNNER_TEMP $env:SETUP
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:SHA256) { throw 'the installer is not the published one' }
+          $p = Start-Process $setup '/S' -PassThru -Wait
+          if ($p.ExitCode) { throw "setup: exit $($p.ExitCode)" }
+          Copy-Item "$env:LOCALAPPDATA\Programs\RoshemOffice" dist -Recurse
+          Remove-Item dist\Uninstall.exe
+
+      - name: החלונית, הממשק והמפעיל מהענף
+        run: python build.py pane host
+
+      - name: כלי הבדיקה והמסמכים
+        run: |
+          pip install python-docx==1.2.0
+          if ($LASTEXITCODE) { exit 1 }
+          npm install --prefix "$env:RUNNER_TEMP\tools" --no-save puppeteer-core@24
+          if ($LASTEXITCODE) { exit 1 }
+          "PUPPETEER=$env:RUNNER_TEMP\tools\node_modules\puppeteer-core" >> $env:GITHUB_ENV
+          python tests/make-all.py
+
+      - name: מה לא נבדק כאן
+        run: |
+          $changed = git diff --name-only $env:RELEASE HEAD -- src/addon src/bundle.cjs
+          if ($LASTEXITCODE) { exit 1 }
+          if ($changed) {
+            $text = "העורך עצמו לא נבנה ולא נבדק: הבדיקות רצות על העורך של $env:RELEASE, והקבצים האלה שונים ממנו: $($changed -join ', ')"
+            "::warning title=העורך לא נבדק::$text"
+            $text >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: בדיקות
+        run: node tests/run.js
+
+      - name: יומנים וצילומים
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests
+          path: |
+            tmp/run/*/log.txt
+            tmp/run/*/out/*.png
+          retention-days: 7
+          if-no-files-found: ignore

@@ -27,4 +27,8 @@
     python build.py installer        המתקין
     python build.py source           קובץ קוד המקור הזה
 
-הבדיקות משתמשות ב־puppeteer-core וב־Chrome. הנתיב אל puppeteer-core רשום בראש `tests/drive.js` ו־`tests/native.js`.
+הבדיקות משתמשות ב־puppeteer-core וב־Chrome. הנתיב אל puppeteer-core נלקח מהמשתנה `PUPPETEER`, ו־Chrome מ־`CHROME`. מסמכי הבדיקה נוצרים ב־`python tests/make-all.py` (צריך python-docx), ואחר כך:
+
+    node tests/run.js --dist=dist
+
+על כל בקשת מיזוג אל `next` הן רצות ב־GitHub (`.github/workflows/tests.yml`): העורך והממיר מקובץ ההתקנה שפורסם, והחלונית, הממשק והמפעיל מהענף. שינוי ב־`src/addon` או ב־`src/bundle.cjs` לא נבדק שם.

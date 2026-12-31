@@ -27,7 +27,7 @@ export function createJoin(on) {
     for (const f of list) {
       try {
         if (f.roshem) await restore(on.pane, f)
-        const [data, names] = await Promise.all([fetch(`/api/doc/${f.id}/Editor.bin`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(Error('הקובץ לא נקרא')))), fetch(`/api/doc/${f.id}/pictures`).then(r => r.json())])
+        const [data, names] = await Promise.all([fetch(`/api/doc/${f.id}/Editor.bin?part`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(Error('הקובץ לא נקרא')))), fetch(`/api/doc/${f.id}/pictures`).then(r => r.json())])
         files.push({ data, title: how.title ? f.name : '', images: Object.fromEntries(names.map(n => ['media/' + n, `${location.origin}/api/doc/${f.id}/media/${n}`])) })
       } catch (e) {
         console.error(e)

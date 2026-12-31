@@ -1,5 +1,6 @@
 // מדידה: כל פסקה הופכת לשורות עם גובה, ומכאן החלוקה לעמודים היא חשבון בלבד.
 // הדפדפן נשאל רק על סגנונות (פעם אחת לכל סגנון), על גובה של צירופי סגנונות בשורה, ועל ספרות ולועזית
+import { lengthInDoc } from '../../doc/spacing.js'
 import { make } from './content.js'
 import { Style } from './widths.js'
 import { notSupported } from './support.js'
@@ -15,6 +16,11 @@ export const SHRINK_SPARE = 0.02
 export const shrinkRoom = (count, least) => (count ? count * (least * SHRINK - SHRINK_SPARE) : 0)
 const INLINE_ATOMS = ['nmark', 'nhid', 'xref', 'ixe', 'inl-note', 'pw-nested-text', 'word-object']
 const SPACE = /[ \t\n\r]/
+/** הרווח שבין שני קטעים כשהרווחים שונו (scale). בקטע עם מרווחים משלו הרווח נשאר כמו שהוא */
+export const spaceAfter = (s, next, scale) => (scale === 1 || s.fixed || next?.fixed ? s.sp : s.sp * scale)
+/** כמה להוריד מכל רווח בציור. בשורה מיושרת רווח גדול יותר נוצר מהיישור, ורק שורה אחרונה צריכה אותו במפורש
+ * @param {number} space @param {number} scale @param {boolean} last */
+export const spaceChange = (space, scale, last) => (scale < 1 || (scale > 1 && last) ? space * (1 - scale) : 0)
 // ספרות ולועזית שלפניהן אין בשורה אות עברית יכולות להיות מוצגות ברוחב אחר משנמדדו בתוך הפסקה
 export const UNSURE = /^[^\u05d0-\u05ea]*[0-9A-Za-z]/
 
@@ -49,6 +55,7 @@ export class Measure {
     this.pageHeight = Infinity
     this.tallRow = Infinity // שורת טבלה גבוהה מזה נחלקת
     this.shrink = false // כיווץ רווחים בשורות מיושרות
+    this.least = 40 // פיקסלים: שורה צרה מזה לא נבנית כאן
     this.tight = 0 // כמה הטורים שלצד הגוף יכולים להצר שורה (around.js)
     this.breaks = new Intl.v8BreakIterator('he', { type: 'line' })
   }
@@ -125,10 +132,14 @@ export class Measure {
     const walk = (parent, key, atom) => {
       for (const n of parent.childNodes) {
         if (n.nodeType === 3) {
-          if (!n.data) continue
+          const size = lengthInDoc(n)
+          if (!n.data) {
+            if (!atom) pos += size
+            continue
+          }
           runs.push({ n, start: text.length, len: n.data.length, style: this.styleOf(b, parent, key), pos, atom })
           text += n.data
-          if (!atom) pos += n.data.length
+          if (!atom) pos += size
         } else if (n.nodeType === 1) {
           if (n.tagName === 'BR') {
             runs.push({ n, start: text.length, len: 1, br: true, style: this.styleOf(b, parent, key), pos, atom })
@@ -226,6 +237,10 @@ export class Measure {
         padTop: px(cs.paddingTop) + px(cs.borderTopWidth),
         padBottom: px(cs.paddingBottom) + px(cs.borderBottomWidth),
         sides: [cs, ...outer].reduce((a, s) => a + side(s), 0),
+        // כמה נשאר בין הפסקה לקצה הטור מכל צד; שלילי – היא יוצאת ממנו
+        room: ['Start', 'End'].map(k =>
+          [cs, ...outer].reduce((a, s) => a + px(s['marginInline' + k]) + px(s['paddingInline' + k]), 0)
+        ),
         indent: x.runIn ? 0 : px(cs.textIndent),
         space: x.runIn ? new Style(cs, false).width(' ') : 0,
         word: px(cs.wordSpacing),
@@ -328,7 +343,7 @@ export class Measure {
     if (!T) return
     b.lineWidth = this.width - b.style.sides
     let narrow = b.lineWidth - Math.max(0, b.style.indent) - this.tight
-    if (narrow - (b.shape?.inset || 0) < 40) throw notSupported('פסקה צרה מאוד')
+    if (narrow - (b.shape?.inset || 0) < this.least) throw notSupported('פסקה צרה מאוד')
     const cuts = []
     this.breaks.adoptText(T)
     let a = this.breaks.first(),
@@ -504,17 +519,19 @@ export class Measure {
     b.lines = []
     for (let i = 0; i < b.seg.length; i = b.lines.at(-1).next) b.lines.push(this.lineFrom(b, i, this.width))
   }
-  /** השורה שמתחילה בקטע i, ברוחב נתון; next – הקטע שאחריה. start ו־end – כמה השורה צרה מכל צד */
-  lineFrom(b, i, width, start = 0, end = 0) {
+  /** השורה שמתחילה בקטע i, ברוחב נתון; next – הקטע שאחריה. start ו־end – כמה השורה צרה מכל צד;
+   * scale – הרווחים בין המילים לעומת הרגיל (notes.js) */
+  lineFrom(b, i, width, start = 0, end = 0, scale = 1) {
     const S = b.seg,
       room = width - b.style.sides - (i ? 0 : b.style.indent) - start - end + EPS,
       notes = [],
-      shrink = this.shrink && b.style.align === 'justify'
+      shrink = this.shrink && scale === 1 && b.style.align === 'justify'
     let x = 0,
       gap = 0,
       gaps = 0,
       least = Infinity, // הרווח הצר ביותר בשורה
       fixed = false,
+      space = 0,
       k = i
     while (k < S.length) {
       const s = S[k]
@@ -532,22 +549,26 @@ export class Measure {
       }
       least = Math.min(least, s.innerSpace ?? Infinity)
       x += gap + s.w
-      gap = x ? s.sp : 0 // רווח בתחילת שורה (אחרי מעבר שורה ידני) לא נראה
+      gap = x ? spaceAfter(s, S[k + 1], scale) : 0 // רווח בתחילת שורה (אחרי מעבר שורה ידני) לא נראה
+      space ||= s.sp
       if (s.notes) notes.push(...s.notes)
       k++
       if (s.hard) break
     }
-    const z = S[k - 1]
+    const z = S[k - 1],
+      last = k === S.length || z.hard,
+      loose = !fixed && S.slice(i, k).every(s => s.innerSpace == null)
     return {
       a: S[i].from,
       // עם הרווח שבסוף השורה: הוא לא נראה, אבל נחוץ להעתקה ולחישוב המקום של לחיצה
       z: z.to,
       w: x,
-      squeeze: shrink && gaps && x > room ? (x - room) / gaps : 0, // כמה להוריד מכל רווח
+      // כמה להוריד מכל רווח
+      squeeze: shrink && gaps && x > room ? (x - room) / gaps : spaceChange(space, scale, last && loose),
       h: 0,
       base: 0,
       // שורה אחרונה בפסקה, או לפני מעבר שורה ידני
-      last: k === S.length || z.hard,
+      last,
       from: i ? this.posAt(b, S[i].from) : 0,
       to: k === S.length ? b.size : this.posAt(b, z.to),
       next: k,

@@ -5,6 +5,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,9 @@ type document struct {
 	from          string // הגיבוי שהמסמך שוחזר ממנו
 	roshem        string // קובץ של רושם שעוד לא הומר: ktav או docx
 	kept          bool   // נשמר עותק של הקובץ כמו שהיה לפני השמירה הראשונה
+	known         string // טביעת התוכן של הקובץ, כמו שנקרא או נכתב כאן לאחרונה
+	last          string // מה חדש יותר ממה שנפתח: saved – מה שנשמר, draft – הגיבוי. ריק – אין
+	again         bool   // מה שמוצג נטען מהגיבוי, ועוד לא נשמר
 	mu            sync.Mutex
 }
 
@@ -40,6 +44,8 @@ type host struct {
 	mu                      sync.Mutex
 	window                  *window
 	docs                    map[string]*document
+	shown                   *document         // המסמך שבחלון
+	since                   time.Time         // ומתי נטען
 	parts                   map[string][]byte // מסמכים שמגיעים בחלקים, לפי מפתח
 	offered                 map[string]bool   // הקבצים שהחיפוש בתיקייה מצא, ומותר לפתוח מהם
 	templates               string            // התיקייה של תבניות העימוד
@@ -57,6 +63,11 @@ func secret() string {
 }
 
 func (h *host) open(name, path, ext string, docx []byte) (*document, error) {
+	if ext == ".docx" {
+		if err := checkDocx(docx); err != nil {
+			return nil, err
+		}
+	}
 	d := &document{id: secret(), name: name, path: path}
 	d.dir = filepath.Join(h.work, d.id)
 	if err := os.Mkdir(d.dir, 0o700); err != nil {
@@ -96,6 +107,41 @@ func (h *host) fill(d *document, ext string, docx []byte) error {
 	return h.convert(src, filepath.Join(d.dir, "Editor.bin"))
 }
 
+// refresh מכין טעינה מחדש של מסמך פתוח, למשל אחרי שהרכיב שמצייר את החלון קרס: התוכן הוא האחרון שהגיע לכאן, ולא מה שנפתח בהתחלה
+func (h *host) refresh(d *document) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.last == "" {
+		return nil
+	}
+	docx, err := os.ReadFile(filepath.Join(d.dir, d.last+".docx"))
+	if err == nil {
+		err = h.fill(d, ".docx", docx)
+	}
+	if err != nil {
+		return err
+	}
+	d.last, d.again = "", d.last == "draft"
+	return nil
+}
+
+// show רושם מה מוצג בחלון. lost – המסמך שהיה פתוח כשהחלון חזר למסך הפתיחה בלי שביקשו.
+// מסמך שרק עכשיו נטען לא נפתח שוב לבד, כדי שקובץ שמפיל את החלון לא יחזור בלי סוף
+func (h *host) show(d *document) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.shown, h.since = d, time.Now()
+}
+
+func (h *host) lost() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.shown == nil || time.Since(h.since) < time.Minute {
+		return ""
+	}
+	return h.shown.id
+}
+
 func (h *host) doc(r *http.Request) *document {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -106,6 +152,11 @@ func (h *host) doc(r *http.Request) *document {
 func (h *host) toDocx(d *document, bin []byte, name string) ([]byte, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return h.asWord(d, bin, name)
+}
+
+// asWord – כמו toDocx, כשהמסמך כבר נעול. שמירה וגיבוי נועלים עד סופם, כדי שטעינה מחדש באמצע תחכה להם
+func (h *host) asWord(d *document, bin []byte, name string) ([]byte, error) {
 	// לממיר דרושה תיקיית media ליד הקובץ, ולכן הקובץ נכתב בתיקיית המסמך
 	from, to := filepath.Join(d.dir, name+".bin"), filepath.Join(d.dir, name+".docx")
 	os.Remove(to)
@@ -120,7 +171,9 @@ func (h *host) toDocx(d *document, bin []byte, name string) ([]byte, error) {
 
 // save כותב את המסמך למקומו. לפני השמירה הראשונה מעל קובץ קיים נשמר עותק שלו
 func (h *host) save(d *document, bin []byte, path string) error {
-	docx, err := h.toDocx(d, bin, "saved")
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	docx, err := h.asWord(d, bin, "saved")
 	if err != nil {
 		return err
 	}
@@ -129,19 +182,21 @@ func (h *host) save(d *document, bin []byte, path string) error {
 			return err
 		}
 	}
-	// גם מה שהיה בקובץ לפני השמירה הראשונה הוא גרסה. גרסה שלא נשמרה אינה סיבה לא לשמור את המסמך
-	if old, err := os.ReadFile(path); err == nil && strings.EqualFold(filepath.Ext(path), ".docx") && len(h.versions(path)) == 0 {
-		at := time.Now()
-		if st, err := os.Stat(path); err == nil {
+	// גם מה שלא נכתב כאן הוא גרסה: הקובץ כמו שהיה לפני השמירה הראשונה, ומה שתוכנה אחרת שמרה בו בינתיים.
+	// גרסה שלא נשמרה אינה סיבה לא לשמור את המסמך
+	if old, err := os.ReadFile(path); err == nil && strings.EqualFold(filepath.Ext(path), ".docx") {
+		list, at := h.versions(path), time.Now()
+		if st, err := os.Stat(path); err == nil && (len(list) == 0 || st.ModTime().After(list[0].Time)) {
 			at = st.ModTime()
 		}
-		h.keepVersion(path, old, at)
+		h.keepVersion(path, old, at) // מה שכבר נשמר כגרסה לא נשמר שוב
 	}
 	if err := writeWhole(path, docx); err != nil {
 		return err
 	}
 	h.keepVersion(path, docx, time.Now())
-	d.path, d.name, d.kept = path, filepath.Base(path), true
+	d.path, d.name, d.kept, d.known = path, filepath.Base(path), true, fingerprint(docx)
+	d.last, d.again = "saved", false
 	h.remember(path)
 	h.dropDraft(d.id)
 	if d.from != "" {
@@ -170,12 +225,39 @@ func (h *host) load(path string) (*document, error) {
 		return h.hold(strings.TrimSuffix(name, filepath.Ext(name))+".docx", "", "ktav", data)
 	}
 	if ext == ".docx" && fromRoshem(data) {
-		return h.hold(name, path, "docx", data)
+		if err := checkDocx(data); err != nil {
+			return nil, err
+		}
+		d, err := h.hold(name, path, "docx", data)
+		return knowing(d, data), err
 	}
 	if ext != ".docx" {
 		return h.open(strings.TrimSuffix(name, filepath.Ext(name))+".docx", "", ext, data)
 	}
-	return h.open(name, path, ext, data)
+	d, err := h.open(name, path, ext, data)
+	return knowing(d, data), err
+}
+
+func fingerprint(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func knowing(d *document, data []byte) *document {
+	if d != nil {
+		d.known = fingerprint(data)
+	}
+	return d
+}
+
+// changedOutside – תוכנה אחרת כתבה לקובץ מאז שנקרא או נשמר כאן. לפי התוכן ולא לפי התאריך, שסנכרון של תיקייה משנה.
+// קובץ שנמחק או הועבר נכתב מחדש, ולא אובד בזה כלום
+func changedOutside(d *document) bool {
+	if d.path == "" || d.known == "" {
+		return false
+	}
+	data, err := os.ReadFile(d.path)
+	return err == nil && fingerprint(data) != d.known
 }
 
 func reply(w http.ResponseWriter, v any) {
@@ -241,7 +323,7 @@ var mediaName = regexp.MustCompile(`^[\w.-]+$`)
 
 // about – מה שהחלון צריך לדעת על מסמך. saved: יש לו קובץ, והשמירה לא תשאל איפה
 func about(d *document) map[string]any {
-	return map[string]any{"id": d.id, "name": d.name, "recovered": d.from != "", "roshem": d.roshem, "saved": d.path != ""}
+	return map[string]any{"id": d.id, "name": d.name, "recovered": d.from != "" || d.again, "roshem": d.roshem, "saved": d.path != ""}
 }
 
 func (h *host) routes() http.Handler {
@@ -278,7 +360,7 @@ func (h *host) routes() http.Handler {
 		opened(w, d, err)
 	})
 	private.HandleFunc("GET /api/recent", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, map[string]any{"files": h.recents(), "drafts": h.drafts()})
+		reply(w, map[string]any{"files": h.recents(), "drafts": h.drafts(), "lost": h.lost()})
 	})
 	private.HandleFunc("POST /api/recent/{n}", func(w http.ResponseWriter, r *http.Request) {
 		list := h.recents()
@@ -369,7 +451,7 @@ func (h *host) routes() http.Handler {
 			}
 			d, err := h.open(f.Name, f.Path, ".docx", data)
 			if err == nil {
-				d.from = f.ID
+				d.from, d.known = f.ID, f.Known
 			}
 			opened(w, d, err)
 			return
@@ -397,11 +479,17 @@ func (h *host) routes() http.Handler {
 	})
 	private.HandleFunc("GET /api/alive", h.alive)
 	private.HandleFunc("GET /api/doc/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if d := h.doc(r); d != nil {
-			reply(w, about(d))
+		d := h.doc(r)
+		if d == nil {
+			http.NotFound(w, r)
 			return
 		}
-		http.NotFound(w, r)
+		h.show(nil)
+		if err := h.refresh(d); err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, about(d))
 	})
 	private.HandleFunc("GET /api/doc/{id}/roshem", func(w http.ResponseWriter, r *http.Request) {
 		if d := h.doc(r); d != nil && d.roshem != "" {
@@ -437,6 +525,10 @@ func (h *host) routes() http.Handler {
 	private.HandleFunc("POST /api/doc/{id}/copy/{kind}", h.saveCopy)
 	private.HandleFunc("GET /api/doc/{id}/Editor.bin", func(w http.ResponseWriter, r *http.Request) {
 		if d := h.doc(r); d != nil {
+			// קובץ שמצטרף לחיבור נקרא מאותה כתובת, והוא לא המסמך שבחלון
+			if !r.URL.Query().Has("part") {
+				h.show(d)
+			}
 			http.ServeFile(w, r, filepath.Join(d.dir, "Editor.bin"))
 			return
 		}
@@ -460,8 +552,12 @@ func (h *host) routes() http.Handler {
 			fail(w, err)
 			return
 		}
-		path := d.path
-		if path == "" || r.URL.Query().Has("as") {
+		path, ask := d.path, r.URL.Query()
+		if !ask.Has("as") && !ask.Has("over") && changedOutside(d) {
+			http.Error(w, "הקובץ השתנה בתוכנה אחרת", http.StatusConflict)
+			return
+		}
+		if path == "" || ask.Has("as") {
 			dir := filepath.Dir(d.path)
 			if d.path == "" {
 				dir = ""
@@ -569,6 +665,10 @@ func (h *host) routes() http.Handler {
 			http.SetCookie(w, &http.Cookie{Name: cookie, Value: h.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			q := r.URL.Query()
 			q.Del("token")
+			// רק החלון עצמו מגיע עם המפתח. פעם שנייה היא אחרי קריסה, והמסמך יכול להיות אחר מזה שנפתח איתו
+			if id := h.lost(); id != "" {
+				q.Set("doc", id)
+			}
 			http.Redirect(w, r, "/?"+q.Encode(), http.StatusSeeOther)
 			return
 		}

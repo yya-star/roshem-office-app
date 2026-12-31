@@ -9,6 +9,7 @@ import { colsFor, colsActive } from '../../../doc/sections.js'
 import { docState } from '../../../ctx/doc.js'
 import { userPrefs } from '../../../ctx/prefs.js'
 import { services } from '../../../ctx/services.js'
+import { wideTable } from './coltables.js'
 
 const SPAN_ALWAYS = new Set(['title_page', 'page_break', 'section_break'])
 
@@ -27,7 +28,7 @@ export function plColumns(doc, meta) {
       contGap = n.attrs.colGap ?? null
       contRule = n.attrs.colRule ?? null
     }
-    const c = SPAN_ALWAYS.has(n.type.name) ? 1 : colsFor(meta, n, cont)
+    const c = SPAN_ALWAYS.has(n.type.name) || wideTable(n) ? 1 : colsFor(meta, n, cont)
     blocks.push({ pos, size: n.nodeSize, c, gap: contGap, rule: contRule })
     if (c > 1) count.set(c, (count.get(c) || 0) + 1)
   })
@@ -88,6 +89,11 @@ export function currentCols(doc) {
   const info = plColumns(doc, m)
   infoCache.set(doc, { sig, info })
   return info
+}
+/** אחרי שטבלה עברה לרוחב הדף או חזרה לטור (coltables.js): הטורים מחושבים שוב, והתצוגה מתעדכנת */
+export function refreshCols(view) {
+  infoCache.delete(view.state.doc)
+  view.updateState(view.state)
 }
 export const plColsPlugin = new Plugin({
   props: {

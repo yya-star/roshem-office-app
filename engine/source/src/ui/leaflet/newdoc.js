@@ -170,7 +170,7 @@ function bookThumb(id) {
     for (let i = 0; i < n; i++) d.append(el('i'))
     return d
   }
-  if (id === 'sa' || id === 'gemara')
+  if (['sa', 'gemara', 'nehardea', 'friedman'].includes(id))
     box.append(
       el('div', { class: 'bk-row' }, bar('bk-side', 5), bar('bk-body', 5), bar('bk-side', 5)),
       bar('bk-notes c2', 2)

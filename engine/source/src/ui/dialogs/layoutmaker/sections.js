@@ -4,16 +4,23 @@ import { RULE_STYLES } from '../../../doc/notelook.js'
 import { linkGrid, sel } from '../controls.js'
 import { sectionAccordion } from '../settings/sectiongroups.js'
 import { noteSections } from '../settings/noteSections.js'
-import { sectionOff, underPair } from '../settings/layoutitems.js'
-import { PICTURES, LEAD_CHOICES, leadOfSection, setSectionLead } from '../../styles/bodynotes.js'
+import { forBoth } from '../settings/commentary.js'
+import { bottomGroups } from '../settings/notegroups.js'
+import { groupsOff, sectionOff, underPair } from '../settings/layoutitems.js'
+import { groupsOf, holderOf, placeFor, setPosition } from '../../../doc/notegroups.js'
+import { SECTION_PLACES } from '../settings/sectiongroups.js'
+import { leadChars } from '../../styles/leadfield.js'
+import { PICTURES, LEAD_CHOICES, leadOfSection, setLeadTo, setSectionLead } from '../../styles/bodynotes.js'
 import { PLACES, SIDE, SIZES, choice, question, sizeOf } from './parts.js'
 
+const inGroups = L => !groupsOff(L) && !!groupsOf(L)
 const shown = L => L.sections.filter(s => s.systems?.length)
 
 // בתחתית העמוד מספר הטורים אחד לכל המדורים, ולכן בוחרים אותו פעם אחת. במשנה ברורה הזוג עומד תמיד בשני טורים
 function bottomColumns(ctx) {
   const L = ctx.meta.layout,
     list = shown(L).filter(s => s.position === 'bottom')
+  if (inGroups(L)) return null
   if (!list.length || L.body.engine === 'classic' || L.template === 'mb' || L.template === 'parallel') return null
   return question(
     'טורים להערות שבתחתית העמוד',
@@ -40,7 +47,17 @@ function bottomColumns(ctx) {
 function setTitle(s, L, on) {
   s.showTitle = on
   // מתחת לזוג של משנה ברורה השם מוצג רק עם מפריד
-  if (on && underPair(s, L) && !s.sep) s.sep = 'name'
+  if (on && underPair(s, L) && !s.sep && !inGroups(L)) s.sep = 'name'
+}
+
+// מי עומד בצד שמסומן ב־⇄, ולאן הוא יעבור אם יבחרו בו
+function takenSides(s, { meta: { layout: L }, nameOf }) {
+  return ['inner', 'outer'].flatMap(id => {
+    const holder = holderOf(L, s, id)
+    if (!holder) return []
+    const text = `${SECTION_PLACES[id]}: שם עומד "${nameOf(holder)}". בחירה בצד הזה תעביר אותו ל${SECTION_PLACES[placeFor(L, s, id)]}.`
+    return [el('div', { class: 'hint' }, text)]
+  })
 }
 
 function card(s, ctx) {
@@ -72,6 +89,11 @@ function card(s, ctx) {
     set(v => setSectionLead(s, v))
   )
   lead.setAttribute('aria-label', 'דיבור המתחיל')
+  const chars = leadChars(
+    lead,
+    s.leadTo,
+    set(v => setLeadTo(s, v))
+  )
   const dot = el('i', { class: 'lw-dot' })
   dot.style.background = ctx.colorOf(s) || 'var(--muted)'
   const out = [
@@ -79,12 +101,13 @@ function card(s, ctx) {
     line(
       'איפה?',
       choice(
-        PLACES,
+        PLACES.map(([id, name, pic]) => [id, holderOf(L, s, id) ? name + ' ⇄' : name, pic]),
         s.position,
-        set(v => (s.position = v)),
+        set(v => setPosition(L, s, v)),
         'places'
       )
-    )
+    ),
+    ...takenSides(s, ctx)
   ]
   if (s.position !== 'hidden') {
     const noTitle = sectionOff('showTitle', s, L)
@@ -127,23 +150,138 @@ function card(s, ctx) {
                   maxlength: 40,
                   'aria-label': 'השם שמעל ההערות',
                   onchange: e => {
-                    s.title = e.target.value.trim() || s.title
+                    const name = e.target.value.trim()
+                    if (name) Object.assign(s, { title: name, titleSet: true })
                     ctx.changed()
                     ctx.redraw()
                   }
                 })
               : null
           ),
+      ...place(s, L, set, line),
       el(
         'div',
         { class: 'lw-row lw-three' },
         toggle('indent2', 'הזחת שורה שנייה'),
-        el('label', { class: 'bn-cell' }, el('span', { class: 'bn-pic', html: PICTURES.lead }), lead),
+        el('label', { class: 'bn-cell' }, el('span', { class: 'bn-pic', html: PICTURES.lead }), lead, chars),
         toggle('lastCenter', 'שורה אחרונה במרכז')
       )
     )
   }
   return el('div', { class: 'lw-sec' }, ...out)
+}
+
+// מה שכל פירוש קובע לעצמו לפי המקום שלו; שאר האפשרויות במצב המלא (settings/commentary.js)
+function place(s, L, set, line) {
+  const works = field => !sectionOff(field, s, L),
+    pick = (field, list, now, read = v => v) =>
+      choice(
+        list,
+        now,
+        set(v => {
+          const value = read(v)
+          if (value == null) delete s[field]
+          else s[field] = value
+        })
+      ),
+    all = L.template === 'gemara' ? (L.body.crownLines ?? 4) : 0,
+    width = Math.round((s.sideW || L.body.sideWidth || 0.26) * 100)
+  const near = (list, v) => list.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a))
+  return [
+    works('sideW') &&
+      line(
+        'הרוחב שלו',
+        pick(
+          'sideW',
+          [20, 25, 30, 35].map(v => [v, v + '%']),
+          near([20, 25, 30, 35], width),
+          v => v / 100
+        )
+      ),
+    works('crown') &&
+      line(
+        'שורות פתיחה',
+        pick(
+          'crown',
+          [
+            [0, 'בלי'],
+            [2, 'שתיים'],
+            [4, 'ארבע'],
+            [6, 'שש']
+          ],
+          near([0, 2, 4, 6], s.crown ?? all)
+        )
+      ),
+    works('titleAt') &&
+      line(
+        'שם בראש העמוד',
+        pick(
+          'titleAt',
+          [
+            ['gap', 'כן'],
+            ['', 'לא']
+          ],
+          s.titleAt ? 'gap' : '',
+          v => v || null
+        )
+      ),
+    works('marginSide') &&
+      line(
+        'באיזה שול',
+        pick(
+          'marginSide',
+          [
+            ['', 'כמו כותרות הצד'],
+            ['inner', 'הפנימי'],
+            ['outer', 'החיצוני']
+          ],
+          s.marginSide || '',
+          v => v || null
+        )
+      )
+  ].filter(Boolean)
+}
+
+const NOTE_FONTS = [
+  ['Noto Rashi Hebrew', 'כתב רש״י'],
+  ['Frank Ruhl Libre', 'אותיות מרובעות']
+]
+const PARTS = [65, 75, 85, 100]
+// האותיות של כל המפרשים בבת אחת; בכרטיס של כל אחד אפשר לשנות אחר כך. כותרות צד נשארות כמו שהן
+function allNotes(ctx) {
+  const list = shown(ctx.meta.layout).filter(s => s.position !== 'hidden' && s.position !== 'margin')
+  if (list.length < 2) return null
+  const body = ctx.meta.styles.para.body.size,
+    same = f => (list.every(s => f(s) === f(list[0])) ? f(list[0]) : null),
+    part = s =>
+      PARTS.reduce((a, b) =>
+        Math.abs(b - (s.fontSize / body) * 100) < Math.abs(a - (s.fontSize / body) * 100) ? b : a
+      )
+  const put = fn => v => {
+    for (const s of list) fn(s, v)
+    ctx.changed()
+    ctx.redraw()
+  }
+  return el(
+    'div',
+    { class: 'lw-all' },
+    question(
+      'האותיות של כל המפרשים',
+      choice(
+        NOTE_FONTS,
+        same(s => s.font),
+        put((s, v) => (s.font = v))
+      )
+    ),
+    question(
+      'הגודל שלהם לעומת הטקסט',
+      choice(
+        PARTS.map(v => [v, v + '%']),
+        same(part),
+        put((s, v) => (s.fontSize = Math.max(5, Math.round((body * v) / 50) / 2)))
+      )
+    )
+  )
 }
 
 export function sideWidth(ctx) {
@@ -153,6 +291,7 @@ export function sideWidth(ctx) {
     out = el('output', {}, now + '%')
   const range = el('input', { type: 'range', min: 15, max: 42, value: now, 'aria-label': 'רוחב הפירושים שבצד' })
   range.addEventListener('input', () => {
+    forBoth(L, 'sideW')
     L.body.sideWidth = +range.value / 100
     out.textContent = range.value + '%'
     ctx.paint()
@@ -164,10 +303,18 @@ export function sideWidth(ctx) {
 export function simpleNotes(ctx) {
   const sections = shown(ctx.meta.layout)
   if (!ctx.organized || sections.length < 2)
-    return [sideWidth(ctx), bottomColumns(ctx), ...sections.map(s => card(s, ctx))]
+    return [
+      allNotes(ctx),
+      sideWidth(ctx),
+      bottomGroups(ctx.meta.layout, ctx),
+      bottomColumns(ctx),
+      ...sections.map(s => card(s, ctx))
+    ]
   const accordion = sectionAccordion(ctx.meta, sections)
   return [
+    allNotes(ctx),
     sideWidth(ctx),
+    bottomGroups(ctx.meta.layout, ctx),
     bottomColumns(ctx),
     el(
       'div',
@@ -178,7 +325,8 @@ export function simpleNotes(ctx) {
 }
 
 // העיצוב שמועתק ממדור למדור: איך ההערות נראות, בלי המקום, השם והמערכות
-const LOOK = 'font fontSize lh align runIn lead leadN indent2 lastCenter labelBold contMark'.split(' ')
+const LOOK =
+  'font fontSize lh align runIn lead leadN leadTo leadSize leadFont indent2 lastCenter labelBold contMark'.split(' ')
 function copyLook(ctx) {
   const L = ctx.meta.layout,
     list = shown(L).filter(s => s.position !== 'hidden')
@@ -219,7 +367,7 @@ export function fullNotes(ctx) {
     off: (field, s) => sectionOff(field, s, L)
   })
   // מפריד משלו למדור: רק מתחת לזוג של משנה ברורה
-  const own = L.sections.filter(s => s.systems?.length && underPair(s, L))
+  const own = inGroups(L) ? [] : L.sections.filter(s => s.systems?.length && underPair(s, L))
   const seps = own.length
     ? el(
         'div',
@@ -241,5 +389,5 @@ export function fullNotes(ctx) {
         )
       )
     : null
-  return [bottomColumns(ctx), copyLook(ctx), host, seps]
+  return [allNotes(ctx), bottomColumns(ctx), copyLook(ctx), host, seps]
 }

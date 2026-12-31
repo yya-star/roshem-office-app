@@ -24,6 +24,7 @@ const TOPICS = [
   ['page', 'העמוד', 'גודל, שוליים, כריכה', 'גודל הדף והרווח שמסביב לטקסט.'],
   ['heads', 'כותרות ומספרי עמודים', 'מה כתוב למעלה ולמטה', 'מספר העמוד, והשורה שבראש כל עמוד.'],
   ['text', 'הטקסט והפרקים', 'טורים, פתיחת פרק', 'איך הטקסט מסודר, ואיפה מתחיל פרק חדש.'],
+  ['place', 'מי עומד איפה', 'איזה מפרש בכל מקום', 'בוחרים את צורת הדף, ולכל מקום בדף – איזה מפרש יעמוד בו.'],
   ['notes', 'ההערות', 'מקום ומראה לכל סוג', 'איפה עומד כל סוג הערות, ואיך הוא נראה.'],
   ['gaps', 'מפרידים ורווחים', 'בין הטקסט להערות', 'הקו והרווח בין הטקסט להערות, וכותרות הצד.'],
   ['shape', 'צורת הדף', 'משנה ברורה, שולחן ערוך, גמרא', 'הגדרות שקיימות רק בצורת הדף שבחרתם.'],
@@ -112,7 +113,8 @@ export function layoutMaker(editId = null) {
       return sheet.replaceChildren(el('p', { class: 'lm-warn' }, 'השוליים גדולים מדי לגודל הדף הזה.'))
     if (!real) return sheet.replaceChildren(layoutSketch(meta.layout, ctx.nameOf, ctx.colorOf))
     if (sheet.firstChild !== real.el) sheet.replaceChildren(real.el)
-    real.update(meta.layout)
+    // כשהמראה לא נשמר בתבנית, הטקסט נראה כמו בחיבור
+    real.update(meta.layout, undefined, st.styled ? lookOf(meta) : null)
   }
 
   function startTopic() {

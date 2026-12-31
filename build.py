@@ -75,16 +75,19 @@ def converter():
 
 def engine():
     """מנוע העימוד: מגרסה מתויגת של רושם, ולא מתיקיית העבודה שלו, שיש בה גם מה שעוד לא נבדק"""
-    tag = (ROOT / 'ENGINE.txt').read_text(encoding='utf-8').strip()
+    wanted = (ROOT / 'ENGINE.txt').read_text(encoding='utf-8').strip()
     target = ROOT / 'engine'
-    if (target / 'TAG').exists() and (target / 'TAG').read_text(encoding='utf-8') == tag:
+    if (target / 'TAG').exists() and (target / 'TAG').read_text(encoding='utf-8') == wanted:
         return target / 'source'
-    data = subprocess.run(['git', '-C', str(ROOT.parent / 'code'), 'archive', tag, 'source/src', 'source/vendor'], check=True, capture_output=True).stdout
+    # בשורה הראשונה התגית. בכל שורה אחריה: גרסה מאוחרת יותר, והקובץ שנלקח ממנה עד שהתיקון יהיה בתגית
+    (tag, *_), *later = (line.split() for line in wanted.splitlines())
     if target.exists():
         shutil.rmtree(target)
-    with tarfile.open(fileobj=io.BytesIO(data)) as t:
-        t.extractall(target, filter='data')
-    (target / 'TAG').write_text(tag, encoding='utf-8')
+    for version, *paths in ([tag, 'source/src', 'source/vendor'], *later):
+        data = subprocess.run(['git', '-C', str(ROOT.parent / 'code'), 'archive', version, *paths], check=True, capture_output=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            t.extractall(target, filter='data')
+    (target / 'TAG').write_text(wanted, encoding='utf-8')
     return target / 'source'
 
 
@@ -99,6 +102,25 @@ def pane():
             to = out / f.relative_to(SRC) if f.suffix == '.js' else out / f.name
             to.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, to)
+    # החלונית עומדת בכתובת משלה, ולכן יש בה עותק
+    for d in ('ui', 'pane'):
+        picker(DIST / d / 'picker')
+
+
+def picker(out):
+    """בורר הגופנים של רושם, כמו שהוא. הוא נטען בכל חלון שיש בו שדה של גופן, גם בתוך העורך"""
+    code = engine()
+    for name in ('ui/fontpicker.js', 'ui/fontselection.js', 'ui/float.js', 'doc/fonts.js', 'ctx/doc.js', 'ctx/services.js', 'util.js'):
+        to = out / name
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_text((code / 'src' / name).read_text(encoding='utf-8').replace("'floating-ui'", "'../floating-ui.js'"), encoding='utf-8', newline='')
+    # הרשימה הקבועה של רושם אינה בשימוש כאן: הרשימה באה מהגופנים שבמחשב
+    (out / 'doc/model.js').write_text('export const FONTS = []\n', encoding='utf-8')
+    # בחלון של העורך יש טוען מודולים משלו, והספרייה הייתה נרשמת אצלו
+    text = 'const define = undefined, module = undefined, exports = undefined\n'
+    for part in ('core', 'dom'):
+        text += (code / f'vendor/floating-ui.{part}.umd.min.js').read_text(encoding='utf-8') + '\n'
+    (out / 'floating-ui.js').write_text(text + 'export const { computePosition, flip, shift, offset, size } = globalThis.FloatingUIDOM\n', encoding='utf-8')
 
 
 def host():

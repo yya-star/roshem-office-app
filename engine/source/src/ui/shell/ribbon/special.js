@@ -333,7 +333,8 @@ export function special(kind, g) {
     const f = el('select', { class: 'rsel', title: 'סוג המספרים' })
     for (const [k, n] of [
       ['heb', 'א ב ג'],
-      ['num', '1 2 3']
+      ['num', '1 2 3'],
+      ['daf', 'ב. ב:']
     ])
       f.append(el('option', { value: k }, n))
     f.value = docState.meta ? docState.meta.layout.page.pageNumFmt : 'heb'
@@ -393,9 +394,13 @@ export function special(kind, g) {
     const cur = docState.meta ? bookSpacingOf(docState.meta) : 'sefer'
     if (!cur) s.append(el('option', { value: '' }, 'ריווח: מותאם אישית'))
     for (const [k, v] of Object.entries(BOOK_SPACING)) s.append(el('option', { value: k }, 'ריווח: ' + v.name))
+    s.append(el('option', { value: 'own' }, 'התאמה אישית: שורות, מילים ופסקאות…'))
     s.value = cur
     s.addEventListener('change', () => {
-      if (s.value) runCommand('book_spacing_' + s.value)
+      if (s.value === 'own') {
+        s.value = cur
+        runCommand('format_by_type')
+      } else if (s.value) runCommand('book_spacing_' + s.value)
     })
     return s
   }

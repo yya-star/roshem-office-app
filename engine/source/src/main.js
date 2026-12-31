@@ -79,6 +79,7 @@ import { useMyLayout, saveLayoutAsTemplate, importLayoutTemplates } from './ui/d
 import { layoutWizard } from './ui/dialogs/layoutwizard.js'
 import { layoutMaker } from './ui/dialogs/layoutmaker.js'
 import { MINE } from './doc/mylayout.js'
+import { PRINTED_PAGES } from './doc/readypages.js'
 import { setLanguage, syncWording } from './ui/i18n/translate.js'
 
 setNumberReorderSource(() => !!app.meta?.settings?.numReorder)
@@ -89,7 +90,8 @@ const TEMPLATE_NAMES = {
   classic: 'ספר קלאסי',
   mb: 'משנה ברורה',
   sa: 'שולחן ערוך',
-  gemara: 'דף גמרא'
+  gemara: 'דף גמרא',
+  ...Object.fromEntries(Object.entries(PRINTED_PAGES).map(([k, t]) => [k, t.name]))
 }
 
 window.__ky = app // לבדיקות

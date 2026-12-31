@@ -33,8 +33,9 @@ export function tilted(pair) {
  * @param {{ lanes: PairLane[], widths: number[], gap: number, below: number, lines?: number, titles: string[], title: number, tops: any, expand: boolean, solo: string,
  *   align: boolean }} pair
  * @param {{ n: number, l: number }[]} at @param {number[]} need @param {number} room
+ * @param {boolean} [after] יש אזור מעל הזוג
  * @returns {{ bands: any[], h: number, got: any[] } | null} */
-export function fillPair(pair, at, need, room) {
+export function fillPair(pair, at, need, room, after = false) {
   const on = [0, 1].filter(i => at[i].n < need[i])
   if (!on.length) return null
   const bands = [],
@@ -42,16 +43,23 @@ export function fillPair(pair, at, need, room) {
     alone = on.length === 1 && pair.solo === 'cols',
     slant = pair.slant && !alone ? pair.widths : null, // השמות מעל הטורים, גם כשהם לא שווים
     names = pair.titles.map((t, i) => (on.includes(i) ? t : ''))
-  let y = 0
-  if (names.some(Boolean) && room > TITLE_ROOM) {
-    bands.push({ kind: 'flow-titles', titles: alone ? [names[on[0]]] : names, gap: pair.gap, widths: slant })
-    y = pair.title
+  let y = pair.head ? pair.headHeight : 0
+  if (names.some(Boolean) && room - y > TITLE_ROOM) {
+    bands.push({
+      ...{
+        kind: 'flow-titles',
+        looks: alone ? [pair.looks?.[on[0]]] : pair.looks,
+        titles: alone ? [names[on[0]]] : names
+      },
+      ...{ gap: pair.gap, widths: slant }
+    })
+    y += pair.title
   }
   const add = (kind, widths, cols, h, spread) => {
     y += topOf(kind) + h
     bands.push({ kind, widths, cols, spread, gap: kind === 'flow-pair' ? pair.gap : null })
   }
-  const topOf = kind => pair.tops[kind][bands.length ? 'after' : 'first']
+  const topOf = kind => pair.tops[kind][bands.length || after || pair.head ? 'after' : 'first']
   const whole = (i, view, kind, from = at[i], joined = false) => {
     const r = fillArea(view, from, need[i], room - y - topOf(kind), joined, pair.align)
     if (r) add(kind, Array(view.cols).fill(1), r.cols, r.h, r.spread)
@@ -93,7 +101,9 @@ export function fillPair(pair, at, need, room) {
       }
     }
   }
-  return got.some(Boolean) ? { bands, h: y, got } : null
+  if (!got.some(Boolean)) return null
+  if (pair.head) bands[0].head = pair.head
+  return { bands, h: y, got }
 }
 
 // טור אחד של הזוג, עד סוף המקום

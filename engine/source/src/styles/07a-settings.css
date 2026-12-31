@@ -945,6 +945,81 @@
 .ls-bottom {
   min-height: 22px;
 }
+.ls-pair {
+  display: flex;
+  gap: 3px;
+}
+.ls-pair > .ls-zone {
+  flex: 1;
+}
+.print-ways {
+  display: grid;
+  gap: 8px;
+}
+.print-ways > .lw-card {
+  text-align: start;
+}
+.pl-row > select {
+  flex: 1;
+  min-width: 0;
+}
+.pl-row > .lw-lbl {
+  width: 110px;
+}
+.lead-chars {
+  width: 5.5em;
+  text-align: center;
+}
+.tc {
+  background: none;
+}
+.tc > h4 {
+  margin: 2px 0 6px;
+}
+.tc .lm-flex > input[type='number'] {
+  width: 64px;
+}
+.tc .lm-flex > select {
+  width: auto;
+}
+.sec-share {
+  margin-top: 6px;
+}
+/* הסדר בתחתית העמוד (dialogs/settings/notegroups.js) */
+.ng {
+  margin: 8px 0 14px;
+}
+.ng-list {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ng-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.ng-num {
+  color: var(--muted);
+}
+.ng-names {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.ng-names.two {
+  grid-template-columns: 1fr 1fr;
+}
+.ng-names.two > small {
+  grid-column: 1 / -1;
+}
+.ng-tools {
+  display: flex;
+  gap: 4px;
+}
 .ls-lines {
   flex: 1;
   display: flex;

@@ -6,6 +6,8 @@ import { hfFontStyle } from '../../doc/headers.js'
 import { toraniRuleStyle } from '../../doc/notelook.js'
 import { wrapped, rowSlice } from './blocks.js'
 import { marginBox } from './side.js'
+import { stackBox } from './marginstack.js'
+import { catchPlaces } from './catchword.js'
 import { facing } from './around.js'
 import { SHRINK_SPARE } from './measure.js'
 
@@ -94,6 +96,18 @@ const chapter = b => b.heading && b.node.attrs.level <= 2
  * הרוחב של טור ומה שהוא תופס, ו־swap – הפירוש הראשון משמאל */
 export function fillPage({ page, body, notes }, data, height, near, beside) {
   if (data.blank) return
+  // המקום של שומרי הדף: בין התוכן לביאורים שבתחתית
+  const strip = beside?.catching.h || 0
+  height -= strip
+  if (beside?.catches) {
+    const swap = beside.swap,
+      at = data.floatHeight?.top || 0
+    for (const c of catchPlaces(beside.catches, data, beside, swap, beside.bodyLook)) {
+      const e = make('div', 'flow-catch', c.text)
+      Object.assign(e.style, c.look, { top: px(at + c.y), right: px(c.x), width: px(c.width) })
+      body.closest('.flow-frame').append(e)
+    }
+  }
   body.replaceChildren()
   for (const area of new Set(data.side?.groups.map(g => g.area)))
     fillMargin(
@@ -126,50 +140,94 @@ export function fillPage({ page, body, notes }, data, height, near, beside) {
   // הביאורים צמודים לתחתית העמוד (חוץ מעמוד שאין בו גוף – atTop); notesHeight כולל את הרווח שמעליהם, והוא חלק מהשוליים כאן
   body.style.height = px(data.bodyHeight)
   const free = Math.max(0, height - push - data.bodyHeight - data.notesHeight),
-    gap = free + data.notesGap
+    gap = free + data.notesGap + strip
   if (data.floatHeight?.bottom) {
     body.style.height = px(data.bodyHeight + free)
-    notes.style.marginTop = px(data.notesGap)
+    notes.style.marginTop = px(data.notesGap + strip)
     return
   }
   if (data.atTop) {
     notes.style.marginTop = px(data.notesGap)
     return
   }
-  notes.style.marginTop = px(near != null && data.short && data.body.length ? Math.min(gap, near) : gap)
+  notes.style.marginTop = px(near != null && data.short && data.body.length ? Math.min(gap, near + strip) : gap)
 }
 
 function area(a) {
   const { row, hosts } = band(a.widths || a.titles.map(() => 1), a.kind)
-  if (a.gap != null) row.style.columnGap = px(a.gap)
+  if (a.gap != null) {
+    row.style.columnGap = px(a.gap)
+    row.style.setProperty('--gap', px(a.gap))
+  }
   if (a.lead && !a.head) row.style.marginTop = px(a.lead)
-  if (a.titles) hosts.forEach((h, i) => (h.textContent = a.titles[i]))
+  if (a.ruled && hosts.length > 1) row.classList.add('note-ruled')
+  if (a.titles)
+    hosts.forEach((h, i) => {
+      h.textContent = a.titles[i]
+      Object.assign(h.style, a.looks?.[i])
+    })
   else a.cols.forEach((col, i) => column(hosts[i], col, a.spread?.[i] || 0))
   return row
 }
 
-/** טור של פירוש בצד הגוף: right – בצד ימין */
-export function sideBox(right, width, title) {
+/** טור של פירוש בצד הגוף: right – בצד ימין. space – חצי הרווח שבינו לבין הגוף, או null כמו בעיצוב הרגיל
+ * @param {boolean} right @param {{ width: number, space: number | null, line: boolean }} size @param {string} [title] */
+export function sideBox(right, { width, space, line, look }, title) {
   const side = make('div', 'flow-side ' + (right ? 'side-a' : 'side-b')),
-    host = make('div', 'flow-side-text')
+    host = make('div', 'flow-side-text'),
+    inner = right ? 'Left' : 'Right'
   side.style.width = px(width)
-  if (title) side.append(make('div', 'flow-side-title', title))
+  if (space != null) {
+    side.style['margin' + inner] = px(space)
+    side.style['padding' + inner] = px(space - 1)
+  }
+  if (!line) side.style['border' + inner + 'Color'] = 'transparent'
+  if (title) {
+    const name = make('div', 'flow-side-title', title)
+    Object.assign(name.style, look)
+    side.append(name)
+  }
   side.append(host)
   return { side, host }
 }
 
-// הכתר, הגוף בין הפירושים, וההמשך שלהם מתחתיו (around.js)
-function around({ wrap, body }, { width, outer, swap }) {
+/** שמות הפירושים בראש העמוד: כל שם באמצע הרוחב שלו, מהקצה שלו @param {any[]} spec @param {boolean} swap */
+export function headRow(spec, swap) {
+  const row = make('div', 'flow-heads')
+  spec.forEach((s, i) => {
+    if (!s?.name) return
+    const e = make('div', 'flow-side-title', s.name)
+    e.style.width = px(s.width)
+    e.style[(i === 0) !== swap ? 'right' : 'left'] = '0'
+    if (s.size) e.style.fontSize = s.size + 'pt'
+    if (s.font) e.style.fontFamily = '"' + s.font + '",serif'
+    row.append(e)
+  })
+  return row
+}
+
+// שורות הפתיחה, הגוף בין הפירושים, וההמשך שלהם מתחתיו (around.js)
+function around({ wrap, body }, { sides, outer, swap, pair, heads }) {
   const box = make('div', 'flow-wrap'),
     turn = list => (swap && list?.length === 2 ? [list[1], list[0]] : list),
     out = []
-  if (wrap.crown) out.push(area({ kind: 'flow-crown', widths: [1, 1], cols: turn(wrap.crown.map(c => c.cols[0])) }))
+  if (wrap.heads) {
+    const row = headRow(wrap.heads, swap)
+    row.style.height = px(heads.h)
+    out.push(row)
+  }
+  if (wrap.crown)
+    out.push(
+      area({ kind: 'flow-crown', widths: [1, 1], gap: pair.gap, cols: turn(wrap.crown.map(c => c?.cols[0] || [])) })
+    )
   box.style.height = px(wrap.below ? wrap.base : wrap.h)
+  if (wrap.lead) box.style.marginTop = px(wrap.lead)
   wrap.cols.forEach((c, i) => {
     if (!c) return
-    const { side, host } = sideBox((i === 0) !== swap, width, c.title)
+    const { side, host } = sideBox((i === 0) !== swap, sides[i], c.title)
+    if (c.start) side.style.marginTop = px(c.start)
     // הקו שבין הפירוש לגוף יורד עד סוף הגוף, כשהפירוש ממשיך מתחתיו
-    if (wrap.below?.got[i]) side.style.minHeight = px(wrap.low)
+    if (wrap.below?.got[wrap.solo < 0 ? i : wrap.solo]) side.style.minHeight = px(wrap.low - c.start)
     column(host, c.cols[0], wrap.spread?.[i] || 0)
     box.append(side)
   })
@@ -188,14 +246,16 @@ function around({ wrap, body }, { width, outer, swap }) {
 
 // כותרות הצד של העמוד (side.js)
 function fillMargin(page, area, groups) {
-  const { row, group } = marginBox(area)
+  const { row, group } = area.edge == null ? marginBox(area) : stackBox(area)
   group.remove()
   let y = 0
   for (const g of groups) {
-    const box = make('div', 'margin-group'),
-      host = make('div')
+    const box = make('div', g.col ? 'margin-stack' : 'margin-group'),
+      host = make('div', g.col ? 'flow-lane' : '')
     box.style.paddingTop = px(g.y - y)
-    host.append(piece({ block: g.block, lines: g.lines }))
+    if (g.head) box.append(g.head.cloneNode(true))
+    if (g.col) column(host, g.col, 0)
+    else host.append(piece({ block: g.block, lines: g.lines }))
     box.append(host)
     row.append(box)
     y = g.y + g.h

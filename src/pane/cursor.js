@@ -6,7 +6,8 @@ import { drawNear } from 'roshem/ui/pages/linepages.js'
 const ATOM = '\ufffc',
   BREAK = '\n',
   SKIP = ['hnum', 'sl', 'page-num-tag'],
-  SPACE = /\s/
+  // רווח, או ניקוד וטעמים שהמפרש מוצג בלעדיהם
+  HIDDEN = /[\s\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]/
 
 const streams = new WeakMap()
 /** התווים של פסקה או הערה, והמקום של כל אחד בצומת */
@@ -80,9 +81,12 @@ export class Cursor {
       out = []
     if (!node) return out
     const s = streamOf(node)
-    let i = indexAt(s, +(host.dataset.from || 0))
+    let start = indexAt(s, +(host.dataset.from || 0)),
+      i = start,
+      same = true
     const pass = c => {
-      while (i < s.ch.length && s.ch[i] !== c && SPACE.test(s.ch[i])) i++
+      while (i < s.ch.length && s.ch[i] !== c && HIDDEN.test(s.ch[i])) i++
+      same &&= s.ch[i] === c || (/\s/.test(c) && /\s/.test(s.ch[i]))
       return i++
     }
     const walk = parent => {
@@ -98,6 +102,21 @@ export class Cursor {
       }
     }
     walk(host)
+    // כשהניקוד מוסתר, תחילת ההמשך של הערה נמנית בלעדיו, ולכן היא נמצאת לפי הטקסט: המקום הקרוב שממנו הכול מתאים
+    if (!same && s.ch.some(c => HIDDEN.test(c) && !/\s/.test(c))) {
+      const first = start
+      while (!same && ++start < s.ch.length) {
+        out.length = 0
+        i = start
+        same = true
+        walk(host)
+      }
+      if (!same) {
+        out.length = 0
+        i = first
+        walk(host)
+      }
+    }
     this.maps.set(host, out)
     return out
   }
@@ -526,7 +545,7 @@ export class Cursor {
   /** השורה שבה נמצא התו index; כשהוא מעבר לקצה הפסקה – השורה הקרובה של הפסקה הסמוכה */
   line(id, index, way) {
     const s = streamOf(this.nodeOf(id))
-    while (index >= 0 && index < s.ch.length && SPACE.test(s.ch[index])) index += way
+    while (index >= 0 && index < s.ch.length && /\s/.test(s.ch[index])) index += way
     if (index < 0 || index >= s.ch.length) {
       const { all, streams } = this.book.flow,
         at = all.get(id)

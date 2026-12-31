@@ -2,6 +2,7 @@
 import { dividerDOM } from './dividers.js'
 import { sectionLabel } from './sections.js'
 import { FRAME_ATTRS, frameCss, frameData, parseFrame } from './paraframe.js'
+import { cleanWordSpace, spacingCss } from './spacing.js'
 import { Schema } from 'prosemirror-model'
 import { tableNodes } from 'prosemirror-tables'
 import { ImageFigure, IMAGE_DEFAULTS } from '../editor/figure.js'
@@ -35,6 +36,7 @@ const blockAttrs = {
   keepTogether: { default: null }, // הפסקה לא מתפצלת בין עמודים
   nudge: { default: null }, // מספר שורות שעוברות לעמוד הבא כשהפסקה מתפצלת בסוף עמוד
   track: { default: null }, // ריווח אותיות באלפיות em (שלילי = צמצום)
+  wordSpace: { default: null }, // הרווח שבין המילים, באחוזים מהרגיל (doc/spacing.js)
   // מספור של Word – wnum מספור ישיר מהמסמך ("numId:ilvl", "0" = בלי מספור); wl התווית המחושבת ("numId:ilvl|תווית|סיומת")
   wnum: { default: null },
   wl: { default: null },
@@ -80,7 +82,7 @@ function blockDomAttrs(node, extra = {}) {
   if (a.outline) attrs['data-outline'] = String(a.outline)
   if (a.cols) attrs['data-cols'] = String(a.cols)
   if (a.dir) attrs.dir = a.dir
-  if (a.track) s.push('letter-spacing:' + a.track / 1000 + 'em', 'word-spacing:' + a.track / 500 + 'em')
+  s.push(...spacingCss(a))
   s.push(...frameCss(a))
   frameData(a, attrs)
   if (s.length) attrs.style = s.join(';')
@@ -88,6 +90,7 @@ function blockDomAttrs(node, extra = {}) {
   if (a.keepTogether) attrs['data-keep'] = '1'
   if (a.nudge) attrs['data-nudge'] = String(a.nudge)
   if (a.track) attrs['data-track'] = String(a.track)
+  if (a.wordSpace) attrs['data-words'] = String(a.wordSpace)
   if (a.wnum) attrs['data-wnum'] = a.wnum
   if (a.wl) {
     const [wn, label, suff] = a.wl.split('|')
@@ -127,6 +130,7 @@ function parseBlockAttrs(dom) {
   if (dom.getAttribute('data-keep')) out.keepTogether = true
   if (dom.getAttribute('data-nudge')) out.nudge = +dom.getAttribute('data-nudge')
   if (dom.getAttribute('data-track')) out.track = +dom.getAttribute('data-track')
+  if (dom.getAttribute('data-words')) out.wordSpace = cleanWordSpace(dom.getAttribute('data-words'))
   if (dom.getAttribute('data-wnum')) out.wnum = dom.getAttribute('data-wnum')
   if (+dom.getAttribute('data-cols')) out.cols = +dom.getAttribute('data-cols')
   Object.assign(out, parseFrame(dom))

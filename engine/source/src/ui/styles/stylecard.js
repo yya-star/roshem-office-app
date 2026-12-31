@@ -1,5 +1,6 @@
 // חלון עריכת סגנון (פסקה, כותרת, גוף הביאורים): העיקר במסך אחד, באותו סדר כמו בחלון "הגדרות פסקה" –
 // גופן · צורת הפסקה · ריווח, והשאר בכפתורים שמתחת. מה שלא שייך לסוג הסגנון לא מוצג; התצוגה המקדימה קבועה בצד.
+import { leadChars } from './leadfield.js'
 import { el } from '../../util.js'
 import { docState } from '../../ctx/doc.js'
 import { editorHooks } from '../../ctx/editor.js'
@@ -47,6 +48,7 @@ export function createStyleEditor(entry, { manager = false, organized = false } 
     indent2: !!st.indent2,
     lastCenter: !!st.lastCenter,
     lead: st.leadEnd ? 'until' : String(st.lead || ''),
+    leadEnd: st.leadEnd || '.',
     leadFmt: { ...(st.leadFmt || {}) },
     cols: st.cols ? String(st.cols) : '',
     startOn: st.startOn || '',
@@ -187,13 +189,18 @@ export function createStyleEditor(entry, { manager = false, organized = false } 
       { firstIndent: d.firstIndent, indent2: d.indent2 },
       ch => {
         d.firstIndent = ch.firstIndent ?? null
+        if (ch.hang && !d.indent) d.indent = ch.hang
         d.indent2 = !!ch.indent2
         paint()
       },
       false
     )
+    const until = el('label', {}, 'עד אילו תווים'),
+      chars = leadChars(words, d.leadEnd, set('leadEnd'), [until])
     main.push(
       ...checkRow('מילה ראשונה', words, { on: '1', off: '', isOn: v => v !== '' }),
+      until,
+      chars,
       ...checkRow('הזחה מיוחדת', special, { on: 'first', off: 'none', isOn: v => v !== 'none' }),
       ...row('שורה אחרונה במרכז', chk(d.lastCenter, set('lastCenter')))
     )
@@ -361,7 +368,7 @@ export function createStyleEditor(entry, { manager = false, organized = false } 
         st.lastCenter = d.lastCenter
         if (d.lead === 'until') {
           st.lead = 0
-          st.leadEnd = '.'
+          st.leadEnd = d.leadEnd
         } else {
           st.lead = +d.lead || 0
           delete st.leadEnd

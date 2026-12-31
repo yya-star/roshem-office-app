@@ -169,7 +169,7 @@ export function check(blocks, fonts) {
   const out = [],
     known = new Set(fonts.map(f => f.toLowerCase())),
     missing = new Set()
-  const add = (name, b, from, to) => out.push({ name, id: b.id, from, to, text: b.text.slice(Math.max(0, from - 18), to + 18).replace(/[\u0002\ufffc\r\n\f\v]/g, ' ') })
+  const add = (name, b, from, to, more) => out.push({ ...more, name, id: b.id, from, to, text: b.text.slice(Math.max(0, from - 18), to + 18).replace(/[\u0002\ufffc\r\n\f\v]/g, ' ') })
   for (const b of blocks) {
     if (b.sys && !b.text.trim()) add('הערה ריקה', b, 0, 0)
     for (const m of b.text.matchAll(/\S( {2,})(?=\S)/g)) add('רווח כפול', b, m.index + 1, m.index + m[0].length)
@@ -184,9 +184,11 @@ export function check(blocks, fonts) {
     }
     b.looks.forEach(([at, l], i) => {
       const key = l.f.toLowerCase()
-      if (!l.f || known.has(key) || missing.has(key)) return
+      const to = b.looks[i + 1]?.[0] ?? b.text.length
+      // לרווח, לציון של הערה ולתמונה אין גופן שרואים
+      if (!l.f || known.has(key) || missing.has(key) || !/[^\s\u0002\ufffc]/.test(b.text.slice(at, to))) return
       missing.add(key)
-      add(`הגופן ${l.f} לא מותקן`, b, at, b.looks[i + 1]?.[0] ?? b.text.length)
+      add(`הגופן ${l.f} לא מותקן`, b, at, to, { font: l.f })
     })
   }
   return out

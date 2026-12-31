@@ -5,6 +5,7 @@
 //   ביאורים "רק בתבנית": המדור של המערכת בתבנית הנוכחית – sections[].indent2 / lastCenter / lead / leadN
 // במדור ובמערכת הערך נקרא כ"או" (layout/flow/records.js), ולכן ביטול בתבנית אחת של מה שמוגדר לכל התבניות
 // מעביר את ההגדרה הכללית לשאר התבניות.
+import { leadChars } from './leadfield.js'
 import { el } from '../../util.js'
 import { docState } from '../../ctx/doc.js'
 import { editorHooks } from '../../ctx/editor.js'
@@ -22,7 +23,7 @@ export const LEAD_CHOICES = [
   ['1', 'מילה אחת'],
   ['2', 'שתי מילים'],
   ['3', 'שלוש מילים'],
-  ['until', 'עד הנקודה']
+  ['until', 'עד תו לבחירה']
 ]
 const SAMPLE =
   'ועיקר הדברים כך הוא. ככל שהלימוד מסודר והדברים כתובים בלשון בהירה, אפשר לעיין בהם בנחת ולשוב אליהם בעת הצורך, וכך מתברר הקשר בין הפרטים ובין הכלל.'
@@ -45,21 +46,26 @@ export const PICTURES = {
   ])
 }
 
-const leadOfStyle = st => (st.leadEnd ? 'until' : st.lead ? String(st.lead) : 'none')
+export const leadOfStyle = st => (st.leadEnd ? 'until' : st.lead ? String(st.lead) : 'none')
 export const leadOfSection = sec =>
-  !sec || !sec.lead || sec.lead === 'none' ? 'none' : sec.lead === 'until' ? 'until' : String(sec.leadN || 2)
+  !sec || !sec.lead || sec.lead === 'none' ? 'none' : sec.lead === 'until' ? sec.lead : String(sec.leadN || 2)
 function setStyleLead(st, v) {
   if (v === 'until') {
     st.lead = 0
-    st.leadEnd = '.'
+    st.leadEnd ||= '.'
   } else {
     st.lead = v === 'none' ? 0 : +v
     delete st.leadEnd
   }
 }
+/** התווים שמסיימים את הדיבור המתחיל במדור (doc/leadto.js) @param {any} sec @param {string} v */
+export function setLeadTo(sec, v) {
+  if (v === '.') delete sec.leadTo
+  else sec.leadTo = v
+}
 export function setSectionLead(sec, v) {
   if (v === 'none') sec.lead = 'none'
-  else if (v === 'until') sec.lead = 'until'
+  else if (v === 'until') sec.lead = v
   else {
     sec.lead = 'words'
     sec.leadN = +v
@@ -74,10 +80,17 @@ const sectionOf = (L, sysId) => (L?.sections || []).find(s => s.systems?.include
 function noteValues(meta, sys, scope) {
   const sec = sectionOf(meta.layout, sys.id)
   if (scope === 'all')
-    return { indent2: !!sys.smartIndent, lead: leadOfSection(sec), lastCenter: !!sys.lastCenter, special: false }
+    return {
+      indent2: !!sys.smartIndent,
+      lead: leadOfSection(sec),
+      leadTo: sec?.leadTo,
+      lastCenter: !!sys.lastCenter,
+      special: false
+    }
   return {
     indent2: !!(sys.smartIndent || sec?.indent2),
     lead: leadOfSection(sec),
+    leadTo: sec?.leadTo,
     lastCenter: !!(sys.lastCenter || sec?.lastCenter),
     special: !!(sec && (sec.indent2 || sec.lastCenter))
   }
@@ -86,11 +99,12 @@ function noteValues(meta, sys, scope) {
 // שינוי של ביאור. field: indent2 | lastCenter | lead
 export function setNoteOption(meta, sys, scope, field, value) {
   const sysField = field === 'indent2' ? 'smartIndent' : field
-  if (field === 'lead') {
+  if (field === 'lead' || field === 'leadTo') {
     const targets = scope === 'all' ? allLayouts(meta) : [meta.layout]
     for (const L of targets) {
       const sec = sectionOf(L, sys.id)
-      if (sec) setSectionLead(sec, value)
+      if (sec && field === 'leadTo') setLeadTo(sec, value)
+      else if (sec) setSectionLead(sec, value)
     }
     return
   }
@@ -145,8 +159,7 @@ function preview(box, row) {
   const prefix = row.kind === 'note' ? 'א. ' : ''
   // הדיבור המתחיל – בדיוק כמו בעימוד (leadRange)
   const fake = { forEach: f => f({ isText: true, text: SAMPLE }, 0) }
-  const range =
-    v.lead === 'none' ? null : leadRange(fake, v.lead === 'until' ? 0 : +v.lead, v.lead === 'until' ? '.' : null)
+  const range = v.lead === 'none' ? null : leadRange(fake, +v.lead || 0, v.lead === 'until' ? v.leadTo || '.' : null)
   const bold = range ? SAMPLE.slice(0, range.to) : ''
   const rest = SAMPLE.slice(bold.length)
   // המילה הראשונה בנפרד, כדי למדוד אותה: בהזחת שורה שנייה השורות שאחריה מתחילות מתחת למילה השנייה
@@ -190,9 +203,16 @@ export function bodyNotesDialog() {
         main: MAIN_STYLES.includes(k),
         name: k === 'body' ? 'גוף החיבור' : st.name || k,
         look: () => st,
-        values: () => ({ indent2: !!st.indent2, lead: leadOfStyle(st), lastCenter: !!st.lastCenter, special: false }),
+        values: () => ({
+          indent2: !!st.indent2,
+          lead: leadOfStyle(st),
+          leadTo: st.leadEnd,
+          lastCenter: !!st.lastCenter,
+          special: false
+        }),
         set(field, value) {
           if (field === 'lead') setStyleLead(st, value)
+          else if (field === 'leadTo') st.leadEnd = value
           else st[field] = !!value
         }
       })
@@ -224,7 +244,8 @@ export function bodyNotesDialog() {
         { 'aria-label': 'דיבור המתחיל – ' + row.name, onchange: () => (row.set('lead', s.value), changed()) },
         ...LEAD_CHOICES.map(([k, n]) => el('option', { value: k, selected: v.lead === k }, n))
       )
-      return el('label', { class: 'bn-cell' }, el('span', { class: 'bn-pic', html: PICTURES.lead }), s)
+      const chars = leadChars(s, v.leadTo, x => (row.set('leadTo', x), changed()))
+      return el('label', { class: 'bn-cell' }, el('span', { class: 'bn-pic', html: PICTURES.lead }), s, chars)
     }
     const on = v[field]
     const name = field === 'indent2' ? 'הזחת שורה שנייה' : 'שורה אחרונה במרכז'

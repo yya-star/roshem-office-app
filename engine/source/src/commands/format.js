@@ -170,6 +170,7 @@ const LOCAL_KEYS = [
   'firstIndent',
   'spaceBefore',
   'spaceAfter',
+  'wordSpace',
   'lineHeight',
   'lineExact',
   'font',
@@ -672,6 +673,7 @@ const PAINT_PARA = [
   'firstIndent',
   'spaceBefore',
   'spaceAfter',
+  'wordSpace',
   'lineHeight',
   'lineExact',
   'font',
@@ -838,6 +840,7 @@ export const DIRECT_PARA_KEYS = [
   'firstIndent',
   'spaceBefore',
   'spaceAfter',
+  'wordSpace',
   'lineHeight',
   'lineExact'
 ]

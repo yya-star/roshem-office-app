@@ -15,6 +15,7 @@ import { MarkDrag } from '../features/page-edit/pane/marks.js'
 import { Handles } from '../features/page-edit/pane/handles.js'
 import { flowLine } from '../features/view-switch/pane/folds.js'
 import { createPicker } from '../shared/fontpicker.js'
+import { loadNames, wantNames } from './fontnames.js'
 import { layoutDocument } from 'roshem/layout/choose.js'
 import { mountPages, nearScreen, drawNear, drawAll } from 'roshem/ui/pages/linepages.js'
 import { userPrefs } from 'roshem/ctx/prefs.js'
@@ -199,6 +200,7 @@ function mark() {
 }
 
 const rebuild = () => {
+  wantNames(settings.values)
   book.setLineHeight(flow ? flowLine(book.base) : settings.values.lh)
   book.want(settings.values, flow, flow ? looksOf(book, settings) : {})
   userPrefs.prefs.spaceShrink = settings.values.shrink ? 'on' : 'off'
@@ -379,7 +381,7 @@ function resized() {
   cursor.draw()
 }
 
-window.RoshemPane = { last: null, get book() { return book }, cursor, get result() { return result }, get at() { return [at, page] }, settings }
+window.RoshemPane = { last: null, get book() { return book }, get meta() { return meta }, cursor, get result() { return result }, get at() { return [at, page] }, settings }
 
 /** התמונה ככתובת שהמנוע מקבל. בתוך שורה הוא מקבל רק תמונת פיקסלים, ולכן תמונה וקטורית מצוירת */
 async function dataUrl(blob) {
@@ -440,8 +442,19 @@ addEventListener('message', e => {
   } else if (m.type === 'fonts') {
     picker = createPicker(window, m.list)
     fontNames = new Set(m.list.map(f => f.name || f))
+  } else if (m.type === 'names') {
+    loadNames(m.css)
+    // רק חיבור שיש בו גופן כזה נמדד בגופן אחר, וצריך להתחיל מחדש
+    if (!book.doc || !wantNames([book.doc, book.base, book.heads, book.systems, settings.values])) return
+    for (const v of [paged, strip]) {
+      v.measure?.remove()
+      v.measure = null
+      v.reuse = {}
+    }
+    paginate()
   } else if (m.type === 'document') {
     if (m.data.flow !== flow) return // נשלח לפני שהתצוגה התחלפה
+    wantNames(m.data)
     view.edits = m.data.edits // עד איזה שינוי במסמך התצוגה הזו מעודכנת
     if (flow) book.looks = looksOf({ systems: m.data.systems }, settings)
     book.apply(m.data)

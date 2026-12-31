@@ -257,7 +257,10 @@ export function pageNumText(meta, i) {
 }
 
 export function pageLabel(meta, i) {
-  const n = i + (meta.layout.page.firstPage || 1)
+  const P = meta.layout.page,
+    n = i + (P.firstPage || 1)
+  // דף ועמוד, כמו בגמרא: ב. ב: ג.
+  if (P.pageNumFmt === 'daf') return gematria((P.firstDaf || 2) + ((n - 1) >> 1)) + (n % 2 ? '.' : ':')
   return meta.layout.page.pageNumFmt === 'num' ? String(n) : gematria(n)
 }
 

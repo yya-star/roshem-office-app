@@ -19,6 +19,8 @@ import { layoutRows } from '../settings/layout.js'
 import { LAYOUT_ITEMS, itemOff } from '../settings/layoutitems.js'
 import { fits } from './parts.js'
 import { fullNotes } from './sections.js'
+import { bodyCard, headingCards } from './textcard.js'
+import { places } from './places.js'
 
 // במקומן יש כאן שורות משלהן: אלה פותחות חלון של החיבור הפתוח או כותבות להגדרות שלו
 const REPLACED = new Set(['pageSize', 'noteRule', 'toraniRule', 'sideHeads'])
@@ -271,7 +273,8 @@ function topic(id, ctx) {
 export const FULL = {
   page: ctx => topic('page', ctx),
   heads: ctx => topic('heads', ctx),
-  text: ctx => topic('text', ctx),
+  text: ctx => [bodyCard(ctx), headingCards(ctx), ...topic('text', ctx)],
+  place: places,
   notes: fullNotes,
   gaps: ctx => topic('gaps', ctx),
   shape: ctx => topic('shape', ctx)

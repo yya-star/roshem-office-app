@@ -1,4 +1,5 @@
 // תוספי עורך: מזהים יציבים, מספור, דיבור המתחיל, סל הערות יתומות
+import { leadStop } from '../doc/leadto.js'
 import { Plugin, PluginKey } from 'prosemirror-state'
 import { ReplaceStep } from 'prosemirror-transform'
 import { Decoration, DecorationSet } from 'prosemirror-view'
@@ -182,8 +183,7 @@ export function leadRange(node, n, until) {
   if (!text.trim()) return null
   let end = -1
   if (until) {
-    const i = text.search(/[.:]/)
-    if (i > 0 && i < 160) end = i + 1
+    end = leadStop(text, until)
   }
   if (end < 0 && n) {
     let i = 0,

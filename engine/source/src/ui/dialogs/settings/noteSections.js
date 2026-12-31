@@ -1,13 +1,34 @@
 import { el, clone, newId } from '../../../util.js'
 import { services } from '../../../ctx/services.js'
 import { makeSortable, moveItem } from '../../sortable.js'
-import { templateLayout } from '../../../doc/model.js'
+import { renameSystem, templateLayout } from '../../../doc/model.js'
 import { fontOptsReq, num, scope, sel, txt } from '../controls.js'
-import { sectionFields, sectionAccordion } from './sectiongroups.js'
-import { LEAD_CHOICES, leadOfSection, setSectionLead } from '../../styles/bodynotes.js'
+import { SECTION_PLACES, sectionFields, sectionAccordion, shareGroup } from './sectiongroups.js'
+import { commentaryFields, markFields } from './commentary.js'
+import { bottomGroups } from './notegroups.js'
+import { groupsOff, sectionOff } from './layoutitems.js'
+import { groupsOf, holderOf, placeFor, setPosition, sharesSide } from '../../../doc/notegroups.js'
+import { leadChars } from '../../styles/leadfield.js'
+import { LEAD_CHOICES, leadOfSection, setLeadTo, setSectionLead } from '../../styles/bodynotes.js'
+const charsOf = (s, update) =>
+  leadChars(
+    sel(LEAD_CHOICES, 'until', () => {}),
+    s.leadTo,
+    v => {
+      setLeadTo(s, v)
+      update()
+    }
+  )
+
 /** off(field, sec) – ביוצר התבניות בלבד: למה שדה לא פועל בצורת הדף (הוא נעול, עם ההסבר), או ריק */
-export function noteSections(c, redraw, { meta, changed, draft = false, off = () => '', organized = false }) {
+export function noteSections(c, redraw, { meta, changed, draft = false, off = () => '', organized = false, nameOf }) {
   const L = meta.layout
+  const sorted = !groupsOff(L) && !!groupsOf(L)
+  // צד שכבר עומד בו פירוש: הבחירה מחליפה ביניהם, וכתוב לאן עובר מי שהיה שם
+  const placeName = (s, [id, name]) => {
+    const holder = holderOf(L, s, id)
+    return [id, holder ? `${name} – במקום "${holder.title}", שיעבור ל${SECTION_PLACES[placeFor(L, s, id)]}` : name]
+  }
   const accordion = organized ? sectionAccordion(meta) : null
   if (!organized) c.append(el('h4', { style: { margin: '14px 0 6px' } }, 'מדורים ', scope('doc')))
   c.append(
@@ -32,6 +53,8 @@ export function noteSections(c, redraw, { meta, changed, draft = false, off = ()
         )
       )
     )
+  const panel = bottomGroups(L, { nameOf, changed, redraw })
+  if (panel) c.append(panel)
   // גרירה בידית ⠿ לסידור המדורים (וגם ▲/▼)
   const secList = el('div', { class: 'sec-list' + (organized ? ' sec-accordion' : '') })
   c.append(secList)
@@ -64,6 +87,18 @@ export function noteSections(c, redraw, { meta, changed, draft = false, off = ()
       }
       return [label, ctrl]
     }
+    // שדות של פירוש אחד מוצגים רק במקום שבו הם פועלים; שינוי של אחד יכול להוסיף או להסיר אחרים
+    const own = () =>
+      Object.entries(
+        commentaryFields(s, L, () => {
+          update()
+          redraw()
+        })
+      ).flatMap(([id, [name, ctrl]]) =>
+        (id === 'sep' && s.position !== 'margin' && !(sorted && s.position === 'bottom')) || sectionOff(id, s, L)
+          ? []
+          : field(id, name, ctrl)
+      )
     const chips = el('div', { class: 'chips' })
     for (const sy of meta.systems) {
       chips.append(
@@ -98,7 +133,9 @@ export function noteSections(c, redraw, { meta, changed, draft = false, off = ()
         { class: 'sc-head' },
         locked || organized ? null : el('span', { class: 'sc-drag', title: 'גרירה לשינוי הסדר' }, '⠿'),
         txt(s.title, v => {
-          s.title = v
+          // בחיבור עצמו זה השם של סוג ההערות, והוא נשאר גם בתבניות האחרות; בתבנית – רק שלה
+          if (!draft && v && s.systems.length === 1) renameSystem(meta, s.systems[0], v)
+          else Object.assign(s, { title: v, titleSet: true })
           update()
         }),
         el(
@@ -152,6 +189,9 @@ export function noteSections(c, redraw, { meta, changed, draft = false, off = ()
         )
       ),
       el('div', { style: { margin: '2px 0 6px' } }, el('span', { class: 'hint' }, 'מערכות: '), chips),
+      sharesSide(L, s)
+        ? el('div', { class: 'hint' }, 'בצד הזה עומד עוד מדור, ושניהם מוצגים בטור אחד. אפשר להעביר אחד מהם למקום אחר.')
+        : null,
       sectionFields(
         el(
           'div',
@@ -170,11 +210,12 @@ export function noteSections(c, redraw, { meta, changed, draft = false, off = ()
                 ['end', 'סוף החיבור'],
                 ['inline', 'בתוך הטקסט בסוגריים'],
                 ['hidden', 'מוסתר']
-              ],
+              ].map(x => placeName(s, x)),
               s.position,
               v => {
-                s.position = v
+                setPosition(L, s, v)
                 update()
+                redraw()
               }
             )
           ),
@@ -299,8 +340,10 @@ export function noteSections(c, redraw, { meta, changed, draft = false, off = ()
             sel(LEAD_CHOICES, leadOfSection(s), v => {
               setSectionLead(s, v)
               update()
+              redraw()
             })
           ),
+          ...(leadOfSection(s) === 'until' ? field('leadTo', 'עד אילו תווים', charsOf(s, update)) : []),
           ...field(
             'indent2',
             'הזחת שורה שנייה',
@@ -356,9 +399,23 @@ export function noteSections(c, redraw, { meta, changed, draft = false, off = ()
                 update()
               }
             })
-          )
+          ),
+          ...own(),
+          ...(draft
+            ? Object.entries(
+                markFields(
+                  meta.systems.filter(x => s.systems.includes(x.id)),
+                  update
+                )
+              ).flatMap(([id, [name, ctrl]]) => field(id, name, ctrl))
+            : [])
         ),
-        organized
+        organized,
+        group => {
+          shareGroup(L, s, group)
+          update()
+          redraw()
+        }
       )
     ]
     if (accordion) {

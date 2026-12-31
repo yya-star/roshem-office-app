@@ -2,15 +2,15 @@
 // הערות שהוקלדו ביד: סימן בתוך הטקסט, כמו (א) או [1], ורשימה של אותם סימנים בהמשך. כאן מוצאים מה שייך למה
 import { valueOf } from '../../../shared/hebrew.js'
 
-const NUM = `(?:[א-ת]{1,3}["'׳״]?[א-ת]?|\\d{1,4})`
-const KIND = t => (/\d/.test(t) ? '1' : 'א')
+export const NUM = `(?:[א-ת]{1,3}["'׳״]?[א-ת]?|\\d{1,4})`
+export const KIND = t => (/\d/.test(t) ? '1' : 'א')
 const OBJECT = /[\u0002\ufffc]/
 const FEW = 2
 
 /** הסימנים בראש הפסקאות: [פתיחה, מספר, סגירה] */
-const HEAD = new RegExp(`^\\s*([(\\[{]?)(${NUM})([)\\]}.]{1,2})\\s*(?=\\S)`)
+export const HEAD = new RegExp(`^\\s*([(\\[{]?)(${NUM})([)\\]}.]{1,2})\\s*(?=\\S)`)
 /** הצורות שהסימן יכול להופיע בהן בגוף, לפי הסימן שברשימה */
-const IN_BODY = [
+export const IN_BODY = [
   ['(', ')'],
   ['[', ']'],
   ['{', '}']
@@ -92,13 +92,12 @@ export function typedEdits(blocks, found, sys) {
     out.push({ at: mark.index, id: mark.b.id, from, to: mark.to, note: sys, parts: item.paras.flatMap((p, i) => [...(i ? [{ t: ' ' }] : []), ...partsOf(p, i ? 0 : item.from)]) })
     for (const p of item.paras) gone.add(p.id)
   }
-  // הפסקאות של הרשימה יורדות, כל רצף בפעולה אחת, מסוף הפסקה שלפניו
+  // הפסקאות של הרשימה יורדות, כל רצף בפעולה אחת
   for (let i = 0; i < body.length; i++) {
     if (!gone.has(body[i].id)) continue
     let z = i
-    while (z + 1 < body.length && gone.has(body[z + 1].id)) z++
-    const before = body[i - 1]
-    if (before && before.box === body[z].box) out.push({ at: i - 0.5, id: before.id, from: before.text.length, last: body[z].id, to: body[z].text.length, text: '' })
+    while (gone.has(body[z + 1]?.id) && body[z + 1].box === body[i].box) z++
+    out.push({ at: i, id: body[i].id, from: 0, last: body[z].id, drop: true })
     i = z
   }
   return out.sort((a, b) => a.at - b.at || a.from - b.from).map(({ at, ...e }) => e)

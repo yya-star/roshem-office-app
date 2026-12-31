@@ -1,6 +1,7 @@
 // רשימת הסגנונות לבחירה – פשוטה וברורה:
 // קודם הסגנונות שבשימוש במסמך, אחריהם השאר; שמות מוכרים של Word בעברית; תיאור קצר לכל סגנון (גופן, גודל, יישור, הזחה);
 // ו"סגנון חדש מהפסקה" – כמו "צור סגנון" ב־Word: שם, והסגנון לוקח את העיצוב של הפסקה שבה הסמן.
+import { shownChars } from '../../doc/leadto.js'
 import { el, newId } from '../../util.js'
 import { docState } from '../../ctx/doc.js'
 import { services } from '../../ctx/services.js'
@@ -85,7 +86,7 @@ export function describe(st) {
   if (st.firstIndent > 0) a.push('הזחת שורה ראשונה')
   if (st.firstIndent < 0) a.push('הזחה תלויה')
   if (st.indent2) a.push('הזחת שורה שנייה')
-  if (st.leadEnd) a.push('דיבור המתחיל עד נקודה')
+  if (st.leadEnd) a.push('דיבור המתחיל עד ' + shownChars(st.leadEnd))
   else if (st.lead) a.push('מילה פותחת מודגשת')
   if (st.lineExact) a.push('שורה ' + st.lineExact + ' נק׳')
   else if (st.lh) a.push('ריווח ' + st.lh)

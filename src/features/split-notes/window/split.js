@@ -36,7 +36,7 @@ export function signsOf(notes) {
 }
 
 const LETTERS = 'אבגדהו'
-const COLORS = ['#1f6f5c', '#8a4b12', '#2b4a9f', '#8a2454', '#5d6b1c', '#6a3d9a']
+export const COLORS = ['#1f6f5c', '#8a4b12', '#2b4a9f', '#8a2454', '#5d6b1c', '#6a3d9a']
 
 /** @param {{ editor: any, systems: () => any[], label: (s: any) => string, toast: (t: string) => void, back: () => void }} on */
 export function createSplit(on) {

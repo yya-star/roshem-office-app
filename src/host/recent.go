@@ -43,17 +43,20 @@ func (h *host) remember(path string) {
 
 // גיבוי של מסמך שעוד לא נשמר. נמחק בשמירה; אם נשאר, מסך הפתיחה מציע אותו
 type draft struct {
-	ID   string    `json:"id"`
-	Name string    `json:"name"`
-	Path string    `json:"path"`
-	Run  string    `json:"run"`
-	Time time.Time `json:"time"`
+	ID    string    `json:"id"`
+	Name  string    `json:"name"`
+	Path  string    `json:"path"`
+	Run   string    `json:"run"`
+	Known string    `json:"known"`
+	Time  time.Time `json:"time"`
 }
 
 func (h *host) draftFile(id, ext string) string { return filepath.Join(h.base, "drafts", id+ext) }
 
 func (h *host) keepDraft(d *document, bin []byte) error {
-	docx, err := h.toDocx(d, bin, "draft")
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	docx, err := h.asWord(d, bin, "draft")
 	if err != nil {
 		return err
 	}
@@ -63,7 +66,8 @@ func (h *host) keepDraft(d *document, bin []byte) error {
 	if err := writeWhole(h.draftFile(d.id, ".docx"), docx); err != nil {
 		return err
 	}
-	info, _ := json.Marshal(draft{ID: d.id, Name: d.name, Path: d.path, Run: h.work, Time: time.Now()})
+	d.last = "draft"
+	info, _ := json.Marshal(draft{ID: d.id, Name: d.name, Path: d.path, Run: h.work, Known: d.known, Time: time.Now()})
 	return writeWhole(h.draftFile(d.id, ".json"), info)
 }
 
@@ -93,8 +97,12 @@ func (h *host) drafts() []draft {
 // writeWhole כותב לקובץ זמני ומחליף, כדי שקריסה באמצע לא תשאיר קובץ חתוך
 func writeWhole(path string, data []byte) error {
 	tmp := path + ".roshem-tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
+	err := os.WriteFile(tmp, data, 0o644)
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	return os.Rename(tmp, path)
+	if err != nil {
+		os.Remove(tmp) // קובץ לקריאה בלבד או תפוס: לא משאירים עותק ליד המסמך
+	}
+	return err
 }

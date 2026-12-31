@@ -6,6 +6,8 @@ import { ctxSpaceMap } from '../../doc/ctxspace.js'
 import { headingStart, headingKeepLines } from '../../doc/pagerules.js'
 import { bookColsFor, applySection } from '../../doc/sections.js'
 import { ruleStyle, decorateRule, styleSide, markSettings } from '../../doc/notelook.js'
+import { spacingCss, stripPoints } from '../../doc/spacing.js'
+import { groupsOf } from '../../doc/notegroups.js'
 import { endTab, tabsOf } from '../../doc/paraframe.js'
 import { leaves, rowsOf, splitIndex } from './blocks.js'
 import { hasSides } from './support.js'
@@ -25,7 +27,7 @@ export const make = (tag, cls, text) => {
  * @param {import('./kept.js').Kept} kept @param {() => Promise<void>} pause
  * @returns {Promise<{ items: any[], lanes: any[] }>} */
 export async function collect(ctx, kept, pause) {
-  const { doc, meta, num, sections } = ctx,
+  const { doc, meta, num, sections, range } = ctx,
     spaces = ctxSpaceMap(doc, meta),
     lanes = (kept.lanes ||= buildLanes(ctx)),
     laneOf = new Map(lanes.flatMap(l => l.systems.map(id => [id, l]))),
@@ -55,7 +57,10 @@ export async function collect(ctx, kept, pause) {
   const keyOf = id => (id && !keys.has(id) ? id : 'line-' + ++kept.seq)
   // הסימן שבו הביאורים: כשסוף הרצף במרכז, כל סימן הוא רצף לעצמו
   const centerRuns = sections.some(s => s.lastCenter === 'run')
-  let siman = ''
+  let siman = '',
+    opens = false // הפסקה הבאה היא הראשונה אחרי כותרת סימן
+  const opener = meta.layout.body.opener || 0
+  let nth = 0 // מספר הפסקה בחיבור
   let figure = null // תמונה שהטקסט של הפסקה הבאה עוטף אותה
 
   // כל מה שמשפיע על המראה של הבלוק ולא כתוב בו עצמו
@@ -76,7 +81,8 @@ export async function collect(ctx, kept, pause) {
       ...wrap.map(w => (w.tag ||= w.el.outerHTML + w.first + w.last)),
       ...f.notes.map(n => num.labels.get(n)?.mark + '/' + num.labels.get(n)?.label),
       ...f.refs.map(to => ctx.refs.get(to)),
-      f.notes.length && centerRuns ? siman : ''
+      f.notes.length && centerRuns ? siman : '',
+      opener && opens && node.type.name === 'paragraph' ? opener : ''
     ].join('|')
   }
 
@@ -93,8 +99,10 @@ export async function collect(ctx, kept, pause) {
       store.set(node, got)
     }
     got.turn = kept.turn
+    got.item.nth = nth
     figure = null
     colStart = false
+    opens = node.type.name === 'heading' ? isSiman(node) || opens : false
     keys.add(got.item.key)
     for (const { lane, block } of got.notes) lanes[lane].notes.push(block)
     ends.push(...got.ends)
@@ -105,6 +113,8 @@ export async function collect(ctx, kept, pause) {
       attrs = { ...node.attrs },
       near = spaces.get(node.attrs.id),
       style = type === 'paragraph' ? meta.styles.para[attrs.style || meta.settings.defaultStyle] || {} : {}
+    const first = opener && opens && type === 'paragraph' && !attrs.dropcap
+    if (first) attrs.dropcap = opener
     if (near?.top) attrs.spaceBefore = 0
     if (near?.bottom) attrs.spaceAfter = 0
     const source = node.inlineContent && near ? node.type.create(attrs, node.content, node.marks) : node,
@@ -123,10 +133,17 @@ export async function collect(ctx, kept, pause) {
         ? null
         : shapeOf({
             cap: attrs.dropcap,
+            // פסקה קצרה מהאות: הבאה מתחילה מתחת לאות. באות פתיחה שנקבעה בפסקה עצמה – כמו שהיה
+            hold: first,
             second: !attrs.dropcap && (attrs.indent2 ?? style.indent2),
             goblet: attrs.ending === 'goblet',
             figure: pic
           })
+    if (first) {
+      el.dataset.dropcap = String(opener)
+      // האות עומדת בתחילת הטור, גם בפסקה שהשורה הראשונה שלה מוזחת
+      el.style.textIndent = '0'
+    }
     if (pic) {
       el.classList.add('has-float')
       if (solid) el.prepend(pic)
@@ -159,6 +176,7 @@ export async function collect(ctx, kept, pause) {
     return item
   }
   const collectNotes = (node, item, got) => {
+    const last = new Map() // אזור ← הסוף של ההערה האחרונה שלו
     const open = [] // הביאורים שהסריקה נמצאת בתוכם
     node.descendants((n, off) => {
       if (n.type.name !== 'note') return true
@@ -186,6 +204,10 @@ export async function collect(ctx, kept, pause) {
         ? { key: n.attrs.id, size: Math.max(1, n.content.size), node: n, section }
         : noteBlock(ctx, n, section)
       block.siman = siman
+      const before = last.get(lane)
+      // הערה שצמודה לקודמת מאותו אזור: שתיהן על אותה מילה
+      block.same = !!before && !node.textBetween(before, off, ' ', ' ').trim()
+      last.set(lane, off + n.nodeSize)
       while (open.length && off >= open.at(-1).end) open.pop()
       const around = open.at(-1)
       block.inside = around ? { note: around.block, at: off - around.off - 1 } : null
@@ -211,19 +233,30 @@ export async function collect(ctx, kept, pause) {
     return got.list
   }
 
+  const enter = ({ attrs }) => {
+    const flows = attrs.start === 'continuous'
+    cont = flows ? attrs : null
+    if (!flows) columns = applySection(meta, attrs)
+  }
+  const isSiman = block => block.type.name === 'heading' && block.attrs.level <= 2
+  // מה שלפני הקטע שמעמדים קובע רק את המצב שבו הוא מתחיל
+  const pass = (block, pos) => {
+    if (block.type.name === 'section_break') enter(block)
+    if (isSiman(block)) siman = block.attrs.id || String(pos)
+  }
+
   const one = (block, pos, i) => {
     const type = block.type.name
     if (type === 'page_break') return items.push({ brk: true, parity: null })
     if (type === 'section_break') {
-      if (block.attrs.start === 'continuous') return (cont = block.attrs)
-      cont = null
-      columns = applySection(meta, block.attrs)
-      if (items.length) items.push({ brk: true, parity: PARITY[block.attrs.start] || null, section: true })
+      enter(block)
+      if (block.attrs.start !== 'continuous' && items.length)
+        items.push({ brk: true, parity: PARITY[block.attrs.start] || null, section: true })
       return
     }
     let cols = bookColsFor(columns, block, cont?.cols ?? null)
     if (type === 'column_break') return cols > 1 ? (colStart = true) : items.push({ brk: true, parity: null })
-    if (type === 'heading' && block.attrs.level <= 2) siman = block.attrs.id || String(pos)
+    if (isSiman(block)) siman = block.attrs.id || String(pos)
     // כותרת – לרוחב כל הטורים; בעימוד הבסיסי – לפי הסגנון שלה
     if (type === 'heading' && !meta.layout.body.headInCols) cols = 1
     if (block.attrs.breakBefore) breakPage()
@@ -256,8 +289,11 @@ export async function collect(ctx, kept, pause) {
     const band = bandOf(cols, set)
     for (const { node, wrap } of partsOf(block, pos)) add(node, wrap, band)
   }
-  for (let i = 0, pos = 0; i < doc.childCount; i++) {
-    one(doc.child(i), pos, i)
+  const until = range?.to ?? doc.childCount
+  for (let i = 0, pos = 0; i < until; i++) {
+    nth = i
+    if (i < (range?.from || 0)) pass(doc.child(i), pos)
+    else one(doc.child(i), pos, i)
     pos += doc.child(i).nodeSize
     if (i % 20 === 19) await pause()
   }
@@ -274,15 +310,36 @@ function buildLanes(ctx) {
     cols = s => Math.max(1, Math.min(3, +s.columns || 1)),
     systems = list => list.flatMap(s => s.systems)
   const lane = (systems, columns, head, rules = null) => ({ systems, cols: columns, head, rules, notes: [], index: 0 })
+  const groups = groupsOf(meta.layout),
+    named = s => (s.showTitle && s.title) || ''
+  // כל קבוצה היא אזור לעצמה, או שני אזורים זה לצד זה
+  const grouped = () =>
+    groups.flatMap(([s, other]) =>
+      other
+        ? [s, other].map((m, k) => ({
+            ...{ ...lane(m.systems || [], 1, null, ownRules(meta)), title: named(m), titleLook: titleLook(m) },
+            ...{ pair: !k, above: k ? null : groupHead(meta, s, '') }
+          }))
+        : {
+            ...lane(s.systems, cols(s), groupHead(meta, s, named(s)), ownRules(meta)),
+            ...{ gap: s.colGap ? s.colGap * MM : null, ruled: s.colRule === true }
+          }
+    )
   let lanes
   if (meta.layout.body.laneBySection) lanes = bottom.map(s => lane(s.systems, cols(s), areaHead(meta, s.systems[0])))
+  else if (groups && !hasSides(meta.layout)) lanes = grouped()
   else if (meta.layout.template === 'mb') {
     // משנה ברורה: שני המדורים הראשונים זוג, וכל השאר מתחתם לרוחב העמוד
     const pair = ['x1', 'x2'].map(id => bottom.find(s => s.id === id)),
       rest = bottom.filter(s => !pair.includes(s)),
       rules = ownRules(meta)
     lanes = [
-      ...pair.map(s => ({ ...lane(s?.systems || [], 1, null, rules), title: s?.showTitle ? s.title || '' : '' })),
+      ...pair.map((s, k) => ({
+        ...lane(s?.systems || [], 1, null, rules),
+        title: s ? named(s) : '',
+        titleLook: titleLook(s),
+        pair: !k
+      })),
       lane(systems(rest), 1, null, rules || sectionRules(meta, rest))
     ]
   } else if (hasSides(meta.layout)) {
@@ -292,15 +349,39 @@ function buildLanes(ctx) {
     lanes = [
       ...[at('inner', 'right'), at('outer', 'left')].map(list => ({
         ...lane(systems(list), 1, null, rules),
-        title: list.find(s => s.showTitle)?.title || ''
+        title: list.find(s => s.showTitle)?.title || '',
+        look: lookOf(list)
       })),
-      lane(systems(bottom), bottom.length ? Math.min(...bottom.map(cols)) : 1, null, rules)
+      ...(groups ? grouped() : [lane(systems(bottom), bottom.length ? Math.min(...bottom.map(cols)) : 1, null, rules)])
     ]
   } else lanes = [lane(systems(bottom), bottom.length ? Math.min(...bottom.map(cols)) : 1, null, ownRules(meta))]
-  const side = sections.find(s => s.position === 'margin' && s.systems?.length)
-  if (side) lanes.push({ ...lane(systems(sections.filter(s => s.position === 'margin')), 1, null), side: true })
+  const margin = sections.filter(s => s.position === 'margin' && s.systems?.length)
+  // כשלאחד מהם נקבע צד – כל אחד הוא מדור לעצמו (marginstack.js)
+  if (margin.some(s => s.marginSide))
+    lanes.push(...margin.map(s => ({ ...lane(s.systems, 1, null), side: true, section: s })))
+  else if (margin.length)
+    lanes.push({ ...lane(systems(sections.filter(s => s.position === 'margin')), 1, null), side: true })
   lanes.forEach((l, i) => (l.index = i))
   return lanes
+}
+
+// מה שהפירוש שבצד קובע לעצמו (doc/pagefields.js). כשכמה מדורים באותו צד – הראשון שקבע
+function lookOf(list) {
+  const look = { name: (list.find(s => s.titleAt) || list[0])?.title || '', fontSize: list[0]?.fontSize }
+  for (const k of [
+    'sideW',
+    'sideGap',
+    'sideLine',
+    'crown',
+    'titleAt',
+    'titleSize',
+    'titleFont',
+    'soloWrap',
+    'catchword'
+  ])
+    look[k] = list.find(s => s[k] != null)?.[k]
+  look.title = titleLook(list.find(s => s.showTitle))
+  return look
 }
 
 // ביאורים ברצף שבאים זה אחרי זה – רצף אחד; מערכת עם מפריד משלה פותחת רצף חדש. כשסוף הרצף במרכז – גם כותרת סימן
@@ -318,6 +399,9 @@ function chainNotes({ notes, rules, side }) {
     )
       chain++
     b.chain = b.runIn ? chain : null
+    if (b.runIn || prev?.runIn || !b.same || !b.joins || prev.solid || b.solid) return
+    prev.chain ??= ++chain
+    b.chain = prev.chain
   })
 }
 
@@ -361,6 +445,28 @@ function sectionRules(meta, sections) {
   )
 }
 
+// העיצוב של השם שמעל מדור, או ריק כשלא נקבע לו עיצוב
+export const titleLook = s => ({
+  ...(s?.titleFont ? { fontFamily: '"' + s.titleFont + '",serif' } : {}),
+  ...(s?.titleSize ? { fontSize: s.titleSize + 'pt' } : {}),
+  ...(s?.titleAlign ? { textAlign: s.titleAlign } : {})
+})
+
+// מה שמעל קבוצה בתחתית: המפריד שלה והשם. במפריד של כל מערכת – רק השם
+function groupHead(meta, s, name) {
+  const rule = s.sep && s.sep !== 'name' && !hasOwnRules(meta) && !markSettings(meta).toraniRule ? s.sep : ''
+  if (!rule && !name) return null
+  const head = make('div', 'flow-group')
+  if (rule) {
+    const sep = make('div', 'pw-sep series-rule')
+    sep.dataset.k = rule
+    if (name) decorateRule(sep, { sepLabel: name })
+    head.append(sep)
+  } else head.append(Object.assign(make('div', 'flow-titles', name)))
+  Object.assign(head.lastElementChild.style, titleLook(s))
+  return head
+}
+
 function areaHead(meta, sysId) {
   const sys = meta.systems.find(s => s.id === sysId),
     head = make('div', 'pw-shead flow-shead'),
@@ -384,6 +490,7 @@ export function noteBlock(ctx, n, sec, look = null) {
   p.style.fontFamily = '"' + String(sec.font).replaceAll('"', '') + '",serif'
   p.style.fontSize = sec.fontSize + 'pt'
   p.style.lineHeight = String(sec.lh || 1.45)
+  p.style.cssText += ';' + spacingCss(sec).join(';')
   if (sec.align && sec.align !== 'justify') p.style.textAlign = sec.align
   if (look) {
     p.classList.add('side-note')
@@ -391,9 +498,12 @@ export function noteBlock(ctx, n, sec, look = null) {
   }
   const { label, n: count } = num.labels.get(n.attrs.id) || {}
   if (label) p.append(make('span', 'sl', label + '\u00a0'))
-  const lead = leadRange(n, sec.lead === 'words' ? sec.leadN : 0, sec.lead === 'until' ? '.' : null)
+  const lead = leadRange(n, sec.lead === 'words' ? sec.leadN : 0, sec.lead === 'until' ? sec.leadTo || '.' : null)
   if (lead?.to > 0) {
     const span = make('span', 'lead')
+    // האות הגדולה לא מגביהה את השורה
+    if (sec.leadSize) Object.assign(span.style, { fontSize: sec.leadSize / 100 + 'em', lineHeight: '0' })
+    if (sec.leadFont) span.style.fontFamily = '"' + sec.leadFont + '",serif'
     span.append(ser.serializeFragment(n.content.cut(0, lead.to)))
     p.append(span, ser.serializeFragment(n.content.cut(lead.to)))
   } else p.append(ser.serializeFragment(n.content))
@@ -402,14 +512,22 @@ export function noteBlock(ctx, n, sec, look = null) {
     centerEnd = sec.lastCenter === 'run' && !system.lastCenter,
     runIn = ctx.runIn && !look && !!sec.runIn && !second && (!sec.lastCenter || centerEnd) && !system.lastCenter
   if (!runIn && (system.lastCenter || sec.lastCenter)) p.style.textAlignLast = 'center'
+  if (!runIn && !second && sec.firstIndent) {
+    p.style.textIndent = sec.firstIndent + 'em'
+    // הזחה תלויה: שאר השורות נכנסות פנימה, והראשונה לא יוצאת מהטור
+    if (sec.firstIndent < 0) p.style.paddingInlineStart = -sec.firstIndent + 'em'
+  }
+  if (sec.color) p.style.color = sec.color
+  if (sec.bold) p.style.fontWeight = '700'
   return {
     key: n.attrs.id,
     sys: n.attrs.sys,
     runIn,
     centerEnd: runIn && centerEnd,
     restarts: count === 1,
+    ...{ gap: sec.noteGap == null ? undefined : sec.noteGap * MM, startLines: sec.startLines, joins: !!sec.joinSame },
     node: n,
-    el: Bidi.isolateDOM(p),
+    el: stripPoints(Bidi.isolateDOM(p), sec.points),
     size: Math.max(1, n.content.size),
     solid: !p.textContent && !runIn,
     shape: shapeOf({ second }),

@@ -28,6 +28,11 @@ export class Inner {
     this.has = this.has.map((on, i) => on && i >= first)
     this.any = this.has.some(Boolean)
   }
+  /** באזורים האלה הסדר נשאר כמו בחיבור @param {number[]} list */
+  omit(list) {
+    this.has = this.has.map((on, i) => on && !list.includes(i))
+    this.any = this.has.some(Boolean)
+  }
   /** מריץ את f כשהאזורים הראשונים הגיעו ל־ends @param {any[]} ends @param {() => any} f */
   during(ends, f) {
     this.held = ends

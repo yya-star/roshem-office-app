@@ -4,6 +4,7 @@
 // חדשה לא תישכח ביוצר; own – שורה שהיוצר בונה בעצמו; classic – פועלת גם בשיטת "מדורים קלאסיים".
 import { userPrefs } from '../../../ctx/prefs.js'
 import { TEMPLATES } from '../../../doc/model.js'
+import { groupsOf } from '../../../doc/notegroups.js'
 
 const TORANI = ['mb', 'gemara', 'sa', 'parallel']
 export const LAYOUT_ITEMS = {
@@ -27,13 +28,22 @@ export const LAYOUT_ITEMS = {
   gutter: { topic: 'page', keys: ['page.gutter'], classic: true },
   edges: { topic: 'heads', keys: ['page.headerEdge', 'page.footerEdge'], classic: true },
   headGaps: { topic: 'heads', keys: ['page.headerGap', 'page.footerGap'], classic: true },
-  pageNum: { topic: 'heads', keys: ['page.pageNum', 'page.pageNumFmt', 'page.firstPage'], classic: true },
+  pageNum: {
+    topic: 'heads',
+    keys: ['page.pageNum', 'page.pageNumFmt', 'page.firstPage', 'page.firstDaf'],
+    classic: true
+  },
   header: { topic: 'heads', keys: ['page.header', 'page.headerText', 'page.headerRule'], classic: true },
   hfFont: { topic: 'heads', keys: ['page.hfFont', 'page.hfSize'], classic: true },
   sideWidth: { topic: 'shape', only: ['gemara', 'sa'], keys: ['body.sideWidth'], classic: true },
+  openGap: { topic: 'shape', only: ['gemara', 'sa'], keys: ['body.crownGap', 'body.crownAfter'] },
+  gapUnit: { topic: 'shape', only: ['gemara', 'sa'], keys: ['body.gapUnit'] },
+  catchBody: { topic: 'shape', only: ['gemara', 'sa'], keys: ['body.catchword'] },
   chapterStart: { topic: 'text', keys: ['chapterStart.mode', 'chapterStart.level'] },
   chapterDrop: { topic: 'text', keys: ['chapterStart.drop'], classic: true },
   vAlign: { topic: 'text', only: ['regular', 'mb'], keys: ['body.vAlign', 'body.vLines', 'body.vParas'] },
+  bottomGroups: { own: true, topic: 'notes', only: ['regular', 'mb', 'sa', 'gemara'], keys: ['groups.pairs'] },
+  opener: { own: true, topic: 'text', keys: ['body.opener'] },
   widows: { topic: 'text', keys: ['widows', 'orphans'], classic: true },
   notesGap: { topic: 'notes', make: 'gaps', keys: ['notesGap'], classic: true },
   notesShort: { topic: 'notes', make: 'gaps', keys: ['notesShort'] },
@@ -57,9 +67,22 @@ export const LAYOUT_ITEMS = {
   sideGap: { own: true, topic: 'shape', only: ['gemara', 'sa'], keys: ['body.sideGap'], classic: 'only' }
 }
 
-const CLASSIC = 'מדורים קלאסיים ברוחב קבוע'
+// פועלות רק כשמנוע השורות מעמד את הפירושים שבצדדים
+const LINES = new Set(['openGap', 'gapUnit', 'catchBody'])
+const linesOn = beside => {
+  const { layoutEngine, linesSides } = userPrefs.prefs || {}
+  return layoutEngine === 'lines' && (!beside || linesSides === 'on')
+}
+const CLASSIC = 'מדורים קלאסיים ברוחב קבוע',
+  ONLY_LINES = 'פועל רק במנוע העימוד החדש'
 const names = list => list.map(t => '"' + TEMPLATES[t].name + '"').join(', ')
 
+/** למה אי אפשר לסדר את תחתית העמוד בקבוצות (doc/notegroups.js), או '' */
+export function groupsOff(L) {
+  if (L.template === 'parallel') return 'בצורת הדף הזאת ההערות בטור אחד'
+  if (L.body.engine === 'classic') return 'לא פועל בשיטת "' + CLASSIC + '"'
+  return linesOn(L.template === 'sa' || L.template === 'gemara') ? '' : ONLY_LINES
+}
 /** למה הגדרה לא פועלת בעימוד הזה, או '' אם היא פועלת */
 export function itemOff(id, L) {
   const it = LAYOUT_ITEMS[id]
@@ -67,15 +90,11 @@ export function itemOff(id, L) {
   const classic = L.body.engine === 'classic'
   if (classic && !it.classic) return 'לא פועל בשיטת "' + CLASSIC + '"'
   if (!classic && it.classic === 'only') return 'פועל רק בשיטת "' + CLASSIC + '"'
-  const { layoutEngine, linesSides } = userPrefs.prefs || {}
-  if (
-    id === 'notesPlace' &&
-    (L.template === 'sa' || L.template === 'gemara') &&
-    layoutEngine === 'lines' &&
-    linesSides === 'on'
-  )
+  if (LINES.has(id) && !linesOn(true)) return ONLY_LINES
+  if (id === 'notesPlace' && (L.template === 'sa' || L.template === 'gemara') && linesOn(true))
     return 'לא פועל במנוע העימוד החדש'
-  if (id === 'vAlign' && layoutEngine !== 'lines') return 'פועל רק במנוע העימוד החדש'
+  if (id === 'vAlign' && !linesOn(false)) return ONLY_LINES
+  if (id === 'opener') return linesOn(L.template === 'sa' || L.template === 'gemara') ? '' : ONLY_LINES
   if ((id === 'bodyCols' || (id === 'notesPlace' && L.template === 'regular')) && (L.body.columns || 1) < 2)
     return 'פועל כשהטקסט בשני טורים או בשלושה'
   return ''
@@ -84,31 +103,91 @@ export function itemOff(id, L) {
 /** שדות המדור (noteSections.js, bodynotes.js, mblook.js) */
 export const SECTION_FIELDS = [
   'position columns widthFrac sideBySide runIn font fontSize lh align title showTitle sep lead leadN',
-  'indent2 lastCenter labelBold contMark colRule'
+  'indent2 lastCenter labelBold contMark colRule',
+  'sideW sideGap sideLine crown titleAt titleSize leadSize leadFont wordSpace track soloWrap catchword marginSide marginFlow',
+  'leadTo titleFont titleAlign color bold points firstIndent noteGap startLines joinSame colGap'
 ]
   .join(' ')
   .split(' ')
 
-const SIDE = new Set(['inner', 'outer', 'right', 'left'])
+export const SIDE = new Set(['inner', 'outer', 'right', 'left'])
 const inPair = (sec, L) => L.template === 'mb' && sec.position === 'bottom' && (sec.id === 'x1' || sec.id === 'x2')
 /** מדור שמתחת לזוג הביאורים של משנה ברורה: רק שם אפשר מפריד משלו */
 export const underPair = (sec, L) => L.template === 'mb' && sec.position === 'bottom' && !inPair(sec, L)
 
+const BESIDE = new Set(['sideW', 'sideGap', 'sideLine', 'crown', 'titleAt', 'soloWrap', 'catchword'])
+const hasSides = L => L.template === 'gemara' || L.template === 'sa'
+const NOTE_ONLY = new Set(['color', 'bold', 'points', 'firstIndent', 'noteGap', 'startLines', 'joinSame'])
+const grouped = (sec, L) => sec.position === 'bottom' && !groupsOff(L) && !!groupsOf(L)
+// השני בזוג: המפריד שמעל הזוג שייך לראשון
+const second = (sec, L) => grouped(sec, L) && groupsOf(L).some(g => g[1] === sec)
+const inMargin = sec => sec.position === 'margin' && !!sec.marginSide && linesOn(false)
+
+/** למה הגדרה של פירוש אחד (commentary.js) לא פועלת במקום שבו הוא עומד, או '' */
+function commentaryOff(field, sec, L) {
+  if (BESIDE.has(field)) {
+    if (!hasSides(L) || !SIDE.has(sec.position)) return 'פועל בפירוש שבצד הטקסט, בשולחן ערוך ובגמרא'
+    return linesOn(true) ? '' : ONLY_LINES
+  }
+  if (field === 'marginSide' || field === 'marginFlow') {
+    if (sec.position !== 'margin') return 'פועל בהערות שבשוליים'
+    if (field === 'marginFlow' && !sec.marginSide) return 'פועל אחרי שבוחרים באיזה שול'
+    return linesOn(false) ? '' : ONLY_LINES
+  }
+  if (field === 'titleSize')
+    return (SIDE.has(sec.position) && sec.titleAt) || ((inMargin(sec) || grouped(sec, L)) && sec.showTitle)
+      ? ''
+      : 'פועל כשהשם מוצג בראש העמוד או בשוליים'
+  if (field === 'wordSpace' || field === 'track') return ''
+  if (field === 'colGap' || field === 'colRule') {
+    if (!grouped(sec, L) || groupsOf(L).some(g => g.length === 2 && g.includes(sec)) || !(sec.columns > 1))
+      return 'פועל במדור שעומד לבדו בכמה טורים, אחרי "סידור בקבוצות"'
+    return linesOn(false) ? '' : ONLY_LINES
+  }
+  if (NOTE_ONLY.has(field)) {
+    if ((field === 'firstIndent' || field === 'joinSame') && sec.runIn !== false) return 'פועל כשכל הערה בשורה חדשה'
+    return linesOn(false) ? '' : ONLY_LINES
+  }
+  if (field === 'titleFont' || field === 'titleAlign') {
+    const shown = SIDE.has(sec.position) ? !!sec.titleAt || (sec.showTitle && L.template === 'sa') : sec.showTitle
+    if (!shown || (field === 'titleAlign' && SIDE.has(sec.position))) return 'פועל כשהשם מוצג מעל המדור'
+    return grouped(sec, L) || inPair(sec, L) || inMargin(sec) || SIDE.has(sec.position)
+      ? linesOn(false)
+        ? ''
+        : ONLY_LINES
+      : 'פועל כשהשם מוצג מעל המדור'
+  }
+  if (field === 'leadSize' || field === 'leadFont') {
+    if (!sec.lead) return 'פועל כשיש דיבור המתחיל'
+    return linesOn(false) ? '' : ONLY_LINES
+  }
+  return null
+}
+
 /** למה שדה של מדור לא פועל בעימוד הזה, או '' אם הוא פועל */
 export function sectionOff(field, sec, L) {
   if (L.body.engine === 'classic')
-    return ['indent2', 'lastCenter', 'sep'].includes(field) ? 'לא פועל בשיטת "' + CLASSIC + '"' : ''
-  if (['widthFrac', 'sideBySide', 'labelBold', 'contMark', 'order', 'colRule'].includes(field))
+    return ['indent2', 'lastCenter', 'sep'].includes(field) || commentaryOff(field, sec, L) !== null
+      ? 'לא פועל בשיטת "' + CLASSIC + '"'
+      : ''
+  if (['widthFrac', 'sideBySide', 'labelBold', 'contMark', 'order'].includes(field))
     return 'פועל רק בשיטת "' + CLASSIC + '"'
+  const own = commentaryOff(field, sec, L)
+  if (own !== null) return own
   if (field === 'columns')
-    return L.template === 'mb'
-      ? 'במשנה ברורה שני סוגי ההערות הראשונים תמיד זה לצד זה, והשאר בטור אחד'
-      : L.template === 'parallel'
-        ? 'בצורת הדף הזאת ההערות בטור אחד'
-        : 'מספר הטורים אחד לכל ההערות שבתחתית, ונקבע בראש הנושא'
-  if (field === 'sep') return underPair(sec, L) ? '' : 'פועל רק במדורים שמתחת לזוג של משנה ברורה'
+    return grouped(sec, L)
+      ? 'נקבע ב"הסדר בתחתית העמוד"'
+      : L.template === 'mb'
+        ? 'במשנה ברורה שני סוגי ההערות הראשונים תמיד זה לצד זה, והשאר בטור אחד'
+        : L.template === 'parallel'
+          ? 'בצורת הדף הזאת ההערות בטור אחד'
+          : 'מספר הטורים אחד לכל ההערות שבתחתית, ונקבע בראש הנושא'
+  if (field === 'sep' && grouped(sec, L)) return second(sec, L) ? 'המפריד נקבע במדור הימני של הזוג' : ''
+  if (field === 'sep')
+    return underPair(sec, L) || inMargin(sec) ? '' : 'פועל במדורים שמתחת לזוג של משנה ברורה, ובשוליים כשנבחר שול'
   if (field === 'showTitle') {
-    if (inPair(sec, L) || underPair(sec, L) || sec.position === 'end') return ''
+    if (inPair(sec, L) || underPair(sec, L) || sec.position === 'end' || grouped(sec, L) || inMargin(sec)) return ''
+    if (SIDE.has(sec.position) && sec.titleAt) return 'השם כבר מוצג בראש העמוד'
     if (L.template === 'sa' && SIDE.has(sec.position)) return ''
     return 'בצורת הדף הזאת השם לא מוצג במקום הזה'
   }

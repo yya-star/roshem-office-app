@@ -28,7 +28,7 @@ export const BASIC_TPL_NAME = 'עימוד בסיסי (לפי פריסת ההדפ
 export const plBasic = (meta = docState.meta) => isBasicLayout(meta)
 
 // תבניות במסך "מסמך חדש" שהן עימוד תורני מובהק (לא ספר רגיל)
-const TORANI_PRESETS = new Set(['classic', 'mb', 'sa', 'gemara'])
+const TORANI_PRESETS = new Set(['classic', 'mb', 'sa', 'gemara', 'nehardea', 'friedman'])
 
 /** חיבור חדש שהמשתמש יוצר: פריסת הדפסה לפי ההעדפה */
 export function applyNewDocLayout(meta, preset = null) {

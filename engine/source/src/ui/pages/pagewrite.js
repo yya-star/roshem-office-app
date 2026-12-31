@@ -3,6 +3,7 @@
 // הגוף נשאר עורך אחד. כל גבול עמוד הוא widget אחד (.pw-w) שמכיל את סוף העמוד: מילוי, בלוק הביאורים של העמוד
 // (כל מערכת בבלוק משלה, ביאור מתחת לביאור, הכול ניתן לעריכה), השוליים התחתונים, רווח בין עמודים והשוליים העליונים של הבא.
 // כותרות צד (תפקיד side) מוצגות בשוליים החיצוניים מול השורה שלהן.
+import { spacingCss } from '../../doc/spacing.js'
 import { DecorationSet } from 'prosemirror-view'
 import { cssFont } from '../../doc/schema.js'
 import { docState } from '../../ctx/doc.js'
@@ -19,7 +20,8 @@ import { PWMargin } from './pagewrite/margin.js'
 import { printLayoutOn } from './printlayout.js'
 import { SMALL_DOC_SIZE } from '../shell/docview-state.js'
 import { hfEdges, bodyMargins } from '../../doc/hfedges.js'
-import { currentCols, colsCss, colRows, makeEffY } from './pagewrite/cols.js'
+import { currentCols, colsCss, colRows, makeEffY, refreshCols } from './pagewrite/cols.js'
+import { measureTables } from './pagewrite/coltables.js'
 import { exactCols, exactOver } from './pagewrite/exactfit.js'
 import { ColFlow, sameKinds, sideMeasure, startKey, moveCaps } from './pagewrite/colflow.js'
 // כאן הליבה (מחזור החיים והעימוד). שאר השיטות בקבצים לפי נושא בתיקייה pagewrite/, ומצטרפות למחלקה בסוף הקובץ.
@@ -248,13 +250,18 @@ export class PageWrite {
           `.pw-notes>.pw-sys[data-sys="${s.id}"]>.pw-shead{column-span:all}`
         )
     }
-    // יישור הביאורים לפי המדור (ברירת מחדל: לשני הצדדים)
-    for (const sec of docState.meta?.layout?.sections || [])
+    for (const sec of docState.meta?.layout?.sections || []) {
+      const spacing = spacingCss(sec)
+      if (spacing.length)
+        for (const id of sec.systems || [])
+          out.push(`:is(.pw-sys,.pw-side)[data-sys="${id}"] :is(.pw-txt,.ProseMirror){${spacing.join(';')}}`)
+      // יישור הביאורים לפי המדור (ברירת מחדל: לשני הצדדים)
       if (sec.align && sec.align !== 'justify')
         for (const id of sec.systems || [])
           out.push(
             `.pw-sys[data-sys="${id}"] .pw-txt,.pw-sys[data-sys="${id}"] .note-editor,.pw-sys[data-sys="${id}"] .ProseMirror{text-align:${sec.align}}`
           )
+    }
     return out.join('\n')
   }
   // גובה שורה של הגוף (למרווח הביטחון בטורים)
@@ -301,7 +308,12 @@ export class PageWrite {
     const g = this.geom()
     // טורים בפריסת הדפסה (pagewrite/cols.js): נמדדים בעותק בצד (colflow.js), ולכן אפשר להתחיל מהעמוד ששונה.
     // בהגדרה "כל החיבור" (prefs.colPages) – המדידה בדפים עצמם, ותמיד מלאה: שם שורות הטורים מתאזנות על פני כל הקטע
-    const colInfo = currentCols(doc)
+    let colInfo = currentCols(doc)
+    if (printLayoutOn() && measureTables(this, doc, colInfo, g)) {
+      refreshCols(view)
+      colInfo = currentCols(doc)
+      this.needFull = true
+    }
     const geometry = [g.W, g.H, g.top, g.bottom, g.inn, g.out, g.head, g.foot]
     // רוחב הטור בפיקסלים עשוי להשתנות גם כשגודל הדף נשאר זהה.
     const verify = colInfo && userPrefs.prefs.verifyColumns !== false
@@ -391,7 +403,7 @@ export class PageWrite {
       Y: null
     }
     if (endNotes.length && !full) goFull()
-    ctx.leaves = this.leaves(doc, printLayoutOn())
+    ctx.leaves = this.leaves(doc, printLayoutOn(), colInfo)
     // הגבולות הישנים אחרי מיפוי דרך השינויים
     const old = this.pages
     const mapped = new Map()

@@ -6,6 +6,7 @@ import { Bidi } from '../../editor/bidi.js'
 import { sideConf, noteSide, styleSide, decorateRule, ruleStyle } from '../../doc/notelook.js'
 import { ctxSpaceMap } from '../../doc/ctxspace.js'
 import { headingStart } from '../../doc/pagerules.js'
+import { spacingCss } from '../../doc/spacing.js'
 
 // מדור "ברצף" (sec.runIn): כל ביאור ממשיך באותה שורה אחרי הקודם, כמו במשנה ברורה. בכל העמוד – לא בשוליים.
 // FlowRecords.runIn – הגדרה ב"למפתחים" (layout/adaptive.js); כבוי – כל ביאור בשורה חדשה, כמו קודם
@@ -92,6 +93,7 @@ export class FlowRecords {
     p.style.fontFamily = '"' + String(sec.font).replaceAll('"', '') + '",serif'
     p.style.fontSize = sec.fontSize + 'pt'
     p.style.lineHeight = String(sec.lh || 1.45)
+    p.style.cssText += ';' + spacingCss(sec).join(';')
     // הזחת שורה שנייה ושורה אחרונה במרכז – לפי מערכת הביאורים או לפי המדור
     if (!from && (system.smartIndent || sec.indent2)) p.classList.add('smart-indent')
     if (!from && !system.smartIndent && sec.indent2 === 'label') p.dataset.indent = 'label'
@@ -100,7 +102,7 @@ export class FlowRecords {
       const label = num.labels.get(n.attrs.id)?.label
       if (label) p.append(elem('span', 'sl', label + '\u00a0'))
     }
-    const lead = leadRange(n, sec.lead === 'words' ? sec.leadN : 0, sec.lead === 'until' ? '.' : null)
+    const lead = leadRange(n, sec.lead === 'words' ? sec.leadN : 0, sec.lead === 'until' ? sec.leadTo || '.' : null)
     const stop = lead ? Math.min(to, lead.to) : from
     if (stop > from) {
       const span = elem('span', 'lead')

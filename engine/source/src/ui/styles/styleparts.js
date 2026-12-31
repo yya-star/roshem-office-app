@@ -2,6 +2,7 @@
 import { el } from '../../util.js'
 import { fontSelect } from '../../doc/fonts.js'
 import { row, sel } from '../dialogs/controls.js'
+import { shownChars } from '../../doc/leadto.js'
 
 export const ALIGN_OPTS = [
   ['justify', 'לשני הצדדים'],
@@ -18,14 +19,14 @@ export const styleColOpts = para => [
   ...[2, 3, 4, 5, 6].map(k => [String(k), ['', '', 'שני', 'שלושה', 'ארבעה', 'חמישה', 'שישה'][k] + ' טורים'])
 ]
 
-// כמה מילים בראש הפסקה מקבלות את עיצוב הדיבור המתחיל: '' / '1'…'6' / 'until' (עד נקודה או נקודתיים).
+// כמה מילים בראש הפסקה מקבלות את עיצוב הדיבור המתחיל: '' / '1'…'6' / 'until' (עד תו לבחירה, leadfield.js).
 // inherit – לפסקה בודדת: '' = לפי הסגנון, '0' = בלי
 export function leadCountSel(value, on, inherit = null) {
   const opts = [
     ...(inherit != null ? [['', 'לפי הסגנון' + (inherit ? ' (' + inherit + ')' : '')]] : []),
     [inherit != null ? '0' : '', 'בלי'],
     ...[1, 2, 3, 4, 5, 6].map(k => [String(k), k === 1 ? 'מילה אחת' : k + ' מילים']),
-    ['until', 'עד נקודה או נקודתיים']
+    ['until', 'עד תו לבחירה']
   ]
   // חיבור ישן יכול לשמור יותר מ־6 מילים – שיופיע ולא ייעלם
   if (+value > 6) opts.splice(opts.length - 1, 0, [String(value), value + ' מילים'])
@@ -34,7 +35,7 @@ export function leadCountSel(value, on, inherit = null) {
   return s
 }
 export const leadCountName = st =>
-  st?.leadEnd ? 'עד נקודה' : st?.lead ? (st.lead === 1 ? 'מילה אחת' : st.lead + ' מילים') : 'בלי'
+  st?.leadEnd ? 'עד ' + shownChars(st.leadEnd) : st?.lead ? (st.lead === 1 ? 'מילה אחת' : st.lead + ' מילים') : 'בלי'
 
 // עיצוב הדיבור המתחיל בסגנון: הדגשה, גופן, גודל (%). ריק – לפי סגנון התו "מילה פותחת" (editor/plugins.js leadLook).
 // מחזיר שורת טופס [תווית, שדות]

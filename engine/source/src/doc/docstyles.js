@@ -4,6 +4,7 @@ import { cssFont } from './schema.js'
 import { wordCSS } from '../word/wordmode.js'
 import { ctxSpaceCSS } from './ctxspace.js'
 import { frameCss } from './paraframe.js'
+import { spacingCss } from './spacing.js'
 
 /** ריווח השורות של כותרת שלא נקבע לה בסגנון */
 export const HEADING_LH = 1.35
@@ -21,7 +22,7 @@ export function styleLookCSS(st) {
   if (st.italic) r.push('font-style:italic')
   if (st.underline) r.push('text-decoration:underline')
   if (st.color) r.push(`color:${st.color}`)
-  if (st.track) r.push(`letter-spacing:${st.track / 1000}em`, `word-spacing:${st.track / 500}em`)
+  r.push(...spacingCss(st))
   r.push(
     ...frameCss({
       indentEnd: st.indentEnd || null,

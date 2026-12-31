@@ -71,10 +71,10 @@ export function tWrite(c, redraw, ctx) {
       'הדפסה',
       sel(
         [
-          ['browser', 'חלון ההדפסה של הדפדפן'],
+          ['browser', 'חלון ההדפסה של הדפדפן (הרגיל)'],
           ['pdf', 'דרך PDF – תצוגה מקדימה בתוך רושם']
         ],
-        userPrefs.prefs.printVia === 'browser' ? 'browser' : 'pdf',
+        userPrefs.prefs.printVia === 'pdf' ? 'pdf' : 'browser',
         v => {
           userPrefs.prefs.printVia = v
           userPrefs.savePrefs()

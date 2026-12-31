@@ -111,15 +111,28 @@ type shownFont struct {
 	Title string `json:"title"` // עם השם העברי, אם יש
 	He    bool   `json:"he"`
 	Own   bool   `json:"own"`
+	Nikud bool   `json:"nikud"`
+	Taam  bool   `json:"taam"`
 }
 
-func (f *face) hebrew() bool {
-	n := 0 // האותיות יכולות להיות מחולקות לכמה רצפים
+// count – כמה תווים יש בגופן מתוך הטווח. הם יכולים להיות מחולקים לכמה רצפים
+func (f *face) count(from, to int) int {
+	n := 0
 	for _, r := range f.Ranges {
-		n += max(0, min(r[1], 0x5EA)-max(r[0], 0x5D0)+1)
+		n += max(0, min(r[1], to)-max(r[0], from)+1)
 	}
-	return n >= 27
+	return n
 }
+
+func (f *face) hebrew() bool { return f.count(0x5D0, 0x5EA) >= 27 }
+
+// nikud – משווא עד חולם, קובוץ ודגש, ונקודות השי״ן
+func (f *face) nikud() bool {
+	return f.count(0x5B0, 0x5B9)+f.count(0x5BB, 0x5BC)+f.count(0x5C1, 0x5C2) == 14
+}
+
+// taam – הטעמים. סימנים נדירים חסרים גם בגופנים שיש בהם טעמים
+func (f *face) taam() bool { return f.count(0x591, 0x5AE) >= 24 }
 
 // Shown – המשפחות לבורר הגופנים
 func (s *fontShop) Shown() []shownFont {
@@ -129,7 +142,7 @@ func (s *fontShop) Shown() []shownFont {
 			continue
 		}
 		set[f.Family] = true
-		x := shownFont{Name: f.Family, Title: f.Family, He: f.hebrew(), Own: f.Own}
+		x := shownFont{Name: f.Family, Title: f.Family, He: f.hebrew(), Own: f.Own, Nikud: f.nikud(), Taam: f.taam()}
 		for _, n := range f.Names {
 			if strings.ContainsFunc(n, func(r rune) bool { return r >= 0x5D0 && r <= 0x5EA }) {
 				x.Title += " – " + n

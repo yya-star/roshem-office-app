@@ -1,6 +1,6 @@
 // @ts-check
 // הדפסה דרך PDF. כל נקודות ההדפסה (עמודי הכתיבה, עמודי הספר וההפקה לדפוס, העלון) בונות את #print-root כמו קודם
-// וקוראות ל־printRoot במקום window.print. במפעיל של Windows: העמודים נשלחים כ־HTML עצמאי, המפעיל מייצר PDF ב־Edge נסתר
+// וקוראות ל־printRoot במקום window.print. ברירת המחדל – חלון ההדפסה של הדפדפן. מי שבחר PDF, במפעיל של Windows: העמודים נשלחים כ־HTML עצמאי, המפעיל מייצר PDF ב־Edge נסתר
 // (windows-exe-go/pdf.go), וה־PDF מוצג בתצוגה מקדימה בתוך רושם – משם "הדפסה" (חלון בחירת המדפסת של ה־PDF) או "שמירה כ־PDF".
 // בלי מפעיל (קובץ HTML שנפתח ישירות) או אם ה־PDF נכשל – חלון ההדפסה של הדפדפן, כמו קודם.
 import { docState } from '../../ctx/doc.js'
@@ -11,7 +11,23 @@ import { disk, diskApi } from '../../io/disk.js'
 import { dialog } from '../dom.js'
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-const browserPrint = () => window.print()
+// אחרי חלון הדפדפן: מי שלא הצליח להדפיס מגיע מכאן לשאר הדרכים (printways.js)
+function browserPrint() {
+  window.addEventListener(
+    'afterprint',
+    () =>
+      services.toast(
+        'לא הודפס כמו שרציתם?',
+        [{ label: 'דרכים אחרות להדפסה', run: () => import('./printways.js').then(m => m.printWays()) }],
+        9000
+      ),
+    { once: true }
+  )
+  window.print()
+}
+let once = ''
+/** הדרך של ההדפסה הבאה בלבד @param {'browser' | 'pdf'} via */
+export const printVia = via => (once = via)
 
 /** כל הסגנונות של הדף (כולל גופנים מוטמעים ושינויים שנעשו בקוד) כטקסט אחד */
 function allCss() {
@@ -97,8 +113,9 @@ export async function printRoot() {
       services.toast('הסידור לחוברת נכשל – מודפס כרגיל')
     }
   }
-  // ברירת המחדל במפעיל: PDF – חלון ההדפסה של הדפדפן לא שומר על כל העיצוב של הגיליונות. חלון הדפדפן – לפי ההגדרה
-  if (!disk.on || !root || !root.children.length || userPrefs.prefs.printVia === 'browser') return browserPrint()
+  const via = once || userPrefs.prefs.printVia
+  once = ''
+  if (!disk.on || !root || !root.children.length || via !== 'pdf') return browserPrint()
   if (busy) return
   busy = true
   services.toast('מכין את ה־PDF…')
@@ -130,8 +147,8 @@ export function showPdf(url) {
       // העמודים להדפסה כבר נוקו (afterprint), ולכן לא מדפיסים מכאן – מציעים את הדרך הרגילה
       d.close?.(null)
       services.toast(
-        'התצוגה המקדימה של ה־PDF לא נטענה. אפשר להדפיס שוב – בהגדרות › הדפסה: "חלון ההדפסה של הדפדפן".',
-        [],
+        'התצוגה המקדימה של ה־PDF לא נטענה. אפשר להדפיס בדרך אחרת.',
+        [{ label: 'דרכים אחרות להדפסה', run: () => import('./printways.js').then(m => m.printWays()) }],
         9000
       )
     })

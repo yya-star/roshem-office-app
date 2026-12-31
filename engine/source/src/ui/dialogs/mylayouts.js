@@ -6,7 +6,7 @@ import { events } from '../../ctx/events.js'
 import { services } from '../../ctx/services.js'
 import { TEMPLATES, templateList } from '../../doc/model.js'
 import { COVER_LOOKS } from '../../doc/layoutstyle.js'
-import { lookOf } from '../../doc/looks.js'
+import { lookOf, lookOwner } from '../../doc/looks.js'
 import { MINE, applyMyLayout, layoutToRecord, templateName, layoutKey } from '../../doc/mylayout.js'
 import {
   myLayouts,
@@ -84,6 +84,7 @@ export async function saveLayoutAsTemplate() {
     if (!ok) return
     deleteMyLayout(myLayouts().find(r => r.name === name && !r.plugin).id)
   }
+  const look = lookOwner(meta.layout)?.look
   const source = same ? meta : { ...meta, layout: { ...meta.layout, mine: undefined } }
   const rec = layoutToRecord(
     source,
@@ -99,7 +100,7 @@ export async function saveLayoutAsTemplate() {
   }
   // המראה כבר חל על החיבור: מעבר לתבנית אחרת יחזיר את מה שהיה לפני התבנית הקודמת
   meta.layout.mine = { id: rec.id, name: rec.name, saved: rec.saved }
-  if (mine?.look) meta.layout.mine.look = { set: lookOf(meta), was: { ...lookOf(meta), ...mine.look.was } }
+  if (look) meta.layout.mine.look = { set: lookOf(meta), was: { ...lookOf(meta), ...look.was } }
   editorHooks.metaChanged()
   toast('התבנית "' + name + '" נשמרה, יחד עם הגופנים, הכותרות והציונים. היא מופיעה בבחירת תבנית העימוד וב"מסמך חדש".')
   return rec
@@ -113,7 +114,7 @@ export async function importLayoutTemplates() {
       toast(
         'נוספו: ' +
           added.map(r => r.name).join(', ') +
-          (missing.length ? '. חלק מהעיצוב לא קיים ברושם, והתבנית נפתחה בלעדיו: ' + missing.join(', ') : '')
+          (missing.length ? '. חלק מהתבנית לא קיים ברושם, והיא נפתחה בלעדיו: ' + missing.join(', ') : '')
       )
     return added
   } catch (e) {

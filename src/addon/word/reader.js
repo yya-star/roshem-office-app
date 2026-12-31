@@ -321,18 +321,58 @@
 		};
 	};
 
+	/** הקווים של הטבלה, בשמות של המנוע: all, outer, inner, horiz או none. צירוף אחר – ריק, ואז מצוירים כל הקווים */
+	const readLines = t => {
+		const seen = { 'out': new Set(), 'ends': new Set(), 'across': new Set(), 'down': new Set() },
+			last = t.GetRowsCount() - 1;
+		for (let r = 0; r <= last; r++) {
+			const row = t.GetRow(r),
+				end = row.GetCellsCount() - 1;
+			for (let c = 0; c <= end; c++) {
+				const cell = row.GetCell(c),
+					has = (x, side) => (x?.GetBorder(side)?.Value ?? border_None) !== border_None,
+					on = side => has(cell, side);
+				// קו פנימי יכול להיות רשום באחד משני התאים שהוא ביניהם
+				seen[c === end ? 'ends' : 'down'].add(on(1) || (c < end && has(row.GetCell(c + 1), 3)));
+				if (!c) seen['ends'].add(on(3));
+				if (cell.GetVMerge() === vmerge_Continue) continue;
+				seen[r ? 'across' : 'out'].add(on(0) || (!!r && has(t.GetCellByStartGridCol(r - 1, row.GetCellInfo(c)?.StartGridCol), 2)));
+				if (r === last) seen['out'].add(on(2));
+			}
+		}
+		// true – בכולם, false – באף אחד, null – מעורב. כשאין קווים כאלה (שורה או עמודה אחת) הם כמו כל השאר
+		const of = (set, usual) => (set.size > 1 ? null : set.size ? [...set][0] : usual),
+			out = of(seen['out']),
+			ends = of(seen['ends']),
+			across = of(seen['across'], of(seen['down'], out)),
+			down = of(seen['down'], across);
+		const key = [out, ends, across, down].map(x => (x === null ? '?' : +x)).join('');
+		return { '1111': 'all', '1100': 'outer', '0011': 'inner', '1010': 'horiz', '0000': 'none' }[key] || '';
+	};
+
+	const VALIGN = { [vertalignjc_Center]: 'middle', [vertalignjc_Bottom]: 'bottom' };
+
 	const readTable = t => {
 		const rows = [],
 			grid = t.TableGridCalc || [],
 			total = grid.reduce((a, b) => a + b, 0);
+		let top = true; // שורת כותרת חוזרת בראש כל עמוד רק כשהיא בתחילת הטבלה
 		for (let r = 0; r < t.GetRowsCount(); r++) {
 			const row = t.GetRow(r),
 				cells = [];
+			top &&= !!row.IsHeader();
 			for (let c = 0; c < row.GetCellsCount(); c++) {
 				const cell = row.GetCell(c);
 				if (cell.GetVMerge() === vmerge_Continue) continue;
-				const from = row.GetCellInfo(c)?.StartGridCol ?? -1;
+				const from = row.GetCellInfo(c)?.StartGridCol ?? -1,
+					shade = cell.Get_Shd(),
+					tall = t.GetVMergeCount(c, r),
+					valign = VALIGN[cell.Get_VAlign()];
 				cells.push({
+					...(shade && !shade.IsNil() && { 'background': hex(shade.GetSimpleColor(logic().GetTheme(), logic().GetColorMap())) }),
+					...(valign && { 'valign': valign }),
+					...(tall > 1 && { 'tall': tall }),
+					...(top && { 'header': true }),
 					'span': cell.GetGridSpan(),
 					// אלפיות מרוחב הטבלה, לכל עמודה שהתא תופס
 					'w': from >= 0 && total ? grid.slice(from, from + cell.GetGridSpan()).map(w => Math.round((w / total) * 1000)) : null,
@@ -341,7 +381,7 @@
 			}
 			rows.push(cells);
 		}
-		return { 'id': t.GetId(), 'kind': 'table', 'rows': rows };
+		return { 'id': t.GetId(), 'kind': 'table', 'lines': readLines(t), 'rows': rows };
 	};
 
 	const readBlock = item => {

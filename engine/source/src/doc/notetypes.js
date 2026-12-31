@@ -43,8 +43,18 @@ function templateTitles() {
   return known
 }
 
+// מדור שמוצג מעליו שם של תבנית, אף שהמשתמש נתן שם אחר לסוג ההערות שלו
+function restoreTitles(meta) {
+  for (const L of [meta.layout, ...Object.values(meta.layouts || {})])
+    for (const sec of L?.sections || []) {
+      const s = sec.systems?.length === 1 && meta.systems.find(x => x.id === sec.systems[0])
+      if (s?.nameSet && !sec.titleSet && templateTitles().has(sec.title)) sec.title = s.name
+    }
+}
+
 /** הכפתורים ודפי הכתיבה קוראים לכל מדור בשם שלו בתבנית העימוד */
 export function templateNames(meta) {
+  restoreTitles(meta)
   if (!byTemplate(meta)) return
   const torani = TORANI_TEMPLATES.has(meta.layout.template)
   for (const s of meta.systems) {

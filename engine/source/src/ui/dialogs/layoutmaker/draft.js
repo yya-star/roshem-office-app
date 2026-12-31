@@ -1,10 +1,11 @@
 // הטיוטה של יוצר התבניות: עותק של עימוד, נפרד מהחיבור הפתוח, עם ביטול וחזרה.
 // meta היא מעטפת שנראית כמו נתוני חיבור, כדי ששורות ההגדרה של חלון "הגדרות עימוד" יפעלו גם על הטיוטה.
 import { clone } from '../../../util.js'
-import { ensureSystemsAssigned, readyLayout, templateList } from '../../../doc/model.js'
+import { ensureSystemsAssigned, namedTitles, readyLayout, templateList } from '../../../doc/model.js'
+import { PRINTED_PAGES } from '../../../doc/readypages.js'
 import { mbLayoutLook } from '../../../doc/mblook.js'
 import { lookOfRecord } from '../../../doc/layoutstyle.js'
-import { lookOf, setLook } from '../../../doc/looks.js'
+import { lookOf, replaceLook, setLook } from '../../../doc/looks.js'
 import { MINE, layoutFromRecord } from '../../../doc/mylayout.js'
 import { myLayoutById } from '../../../io/layoutstore.js'
 import { fitKind } from './parts.js'
@@ -25,9 +26,16 @@ export function makeDraft(source, editId) {
     fresh = ''
 
   const layoutFor = key => {
-    if (key === 'doc') return clone(source.layout)
+    if (key === 'doc') {
+      const L = clone(source.layout)
+      delete L.ready
+      return L
+    }
     if (key.startsWith(MINE)) return layoutFromRecord(myLayoutById(key.slice(MINE.length)), systems)
     const L = mbLayoutLook(readyLayout(key, systems))
+    delete L.ready
+    // גודל הדף של החיבור, חוץ מתבנית שהמידות שלה נלקחו מספר מודפס
+    if (PRINTED_PAGES[key]) return L
     const { size, w, h } = source.layout.page
     Object.assign(L.page, { size, w, h })
     return L
@@ -37,16 +45,17 @@ export function makeDraft(source, editId) {
     fresh = base
     const { layout, look, ...rest } = JSON.parse(text)
     meta.layout = layout
-    setLook(meta, look)
+    replaceLook(meta, look)
     Object.assign(st, rest)
   }
   /** מתחילים מעימוד אחר: 'doc', תבנית קבועה או תבנית אישית */
   function start(key) {
     meta.layout = layoutFor(key)
+    if (key !== 'doc') namedTitles(meta)
     ensureSystemsAssigned(meta)
-    setLook(meta, docLook)
+    replaceLook(meta, docLook)
     const rec = key.startsWith(MINE) && myLayoutById(key.slice(MINE.length)),
-      look = rec && lookOfRecord(rec)
+      look = rec ? lookOfRecord(rec) : PRINTED_PAGES[key]?.look
     if (look) setLook(meta, look)
     st.styled = !rec || !!look
     st.base = key

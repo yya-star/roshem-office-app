@@ -65,7 +65,7 @@
 		doc.StartAction(AscDFH.historydescription_Document_SetParagraphStyle);
 		try {
 			for (const job of jobs) {
-				const id = job['to'] === 'new' ? api['addSystem']({ 'name': job['name'], 'color': job['color'] }) : job['to'];
+				const id = job['to'] === 'new' ? api.newSystem({ 'name': job['name'], 'color': job['color'] }) : job['to'];
 				for (const n of job['notes']) to[n] = id;
 			}
 			for (const note of doc.GetFootnotesList(null, null)) {
@@ -82,6 +82,7 @@
 			doc.UpdateInterface();
 			doc.FinalizeAction();
 		}
+		Asc.editor.GenerateStyles();
 		return done;
 	};
 })(window);

@@ -25,6 +25,11 @@ const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name,
     const first = await menu(); await wait(400)
     const said = await page.evaluate(() => document.getElementById('toast').textContent), second = await menu(); await wait(400)
     ok('the switch in the menu, off at first', first === false && second === true && /לבד, כל כמה דקות/.test(said), [first, second, said])
+    // חלון אחר שומר את מידותיו: המתג לא חוזר לאחור
+    const on = await menu(); await wait(400)
+    await page.evaluate(() => fetch('/api/prefs/roshem-window', { method: 'POST', body: '{"width":500}' })); await wait(200)
+    const prefs = await page.evaluate(() => fetch('/api/prefs').then(r => r.json()))
+    ok('the switch is kept by itself', on === false && prefs['roshem-autosave'] === '1', prefs)
   } catch (e) {
     ok('run', false, e.stack)
   } finally {

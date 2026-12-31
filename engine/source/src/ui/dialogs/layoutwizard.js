@@ -1,6 +1,7 @@
 // יוצר תבניות העימוד: חלון בשלבים – מאיפה מתחילים, העמוד, הביאורים, שם ושמירה.
 // בכל שלב שאלה פשוטה, ובצד ציור של שני עמודים שמתעדכן מיד (layoutsketch.js).
 // התוצאה – תבנית עימוד אישית (doc/mylayout.js) שאפשר להחיל מיד על החיבור.
+import { setPosition } from '../../doc/notegroups.js'
 import { el, clone } from '../../util.js'
 import { docState } from '../../ctx/doc.js'
 import { services } from '../../ctx/services.js'
@@ -266,7 +267,10 @@ export function layoutWizard(editId = null) {
           type: 'text',
           value: s.title || '',
           maxlength: 40,
-          onchange: e => (s.title = e.target.value.trim() || s.title)
+          onchange: e => {
+            const name = e.target.value.trim()
+            if (name) Object.assign(s, { title: name, titleSet: true })
+          }
         })
       ),
       el(
@@ -301,7 +305,7 @@ export function layoutWizard(editId = null) {
             ['left', 'תמיד משמאל']
           ],
           s.position,
-          set(v => (s.position = v)),
+          set(v => setPosition(draft, s, v)),
           'sm'
         )
       )
@@ -320,7 +324,7 @@ export function layoutWizard(editId = null) {
         choice(
           PLACES,
           s.position,
-          set(v => (s.position = v)),
+          set(v => setPosition(draft, s, v)),
           'places'
         )
       ),

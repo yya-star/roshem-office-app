@@ -65,26 +65,37 @@ export function setLook(meta, look) {
   }
 }
 
+/** המראה כולו מתחלף: שדה שאין ב־look נמחק @param {any} meta @param {Record<string, any>} look */
+export function replaceLook(meta, look) {
+  const extra = Object.keys(lookOf(meta)).filter(k => !(k in look))
+  setLook(meta, { ...Object.fromEntries(extra.map(k => [k, null])), ...look })
+}
+
 /** מה היה בחיבור בכל שדה ש־look משנה @param {any} meta @param {Record<string, any>} look */
 export function before(meta, look) {
   const now = lookOf(meta)
   return Object.fromEntries(Object.keys(look).map(k => [k, now[k] ?? null]))
 }
 
+/** איפה רשום המראה שהתבנית החילה: בתבנית אישית, או בתבנית מוכנה שיש לה מראה (doc/readypages.js) */
+export const lookOwner = L => L?.mine || L?.ready || null
+
 /** החלת המראה של תבנית: מה שהיה קודם נרשם בפריסה, כדי שמעבר לתבנית אחרת יחזיר אותו @param {any} meta @param {any} look */
 export function enterLook(meta, look) {
-  if (!look || !meta.layout.mine) return
+  const owner = lookOwner(meta.layout)
+  if (!look || !owner) return
   const was = before(meta, look)
   setLook(meta, look)
-  meta.layout.mine.look = { set: look, was }
+  owner.look = { set: look, was }
 }
 
 /** לפני מעבר לתבנית אחרת: מה שהתבנית שינתה חוזר למה שהיה. שדה שהמשתמש שינה בינתיים נשאר כמו שהוא,
  *  ונרשם בפריסה שיוצאים ממנה @param {any} meta */
 export function leaveLook(meta) {
-  const L = meta.layout?.mine?.look
+  const owner = lookOwner(meta.layout),
+    L = owner?.look
   if (!L) return
   const now = before(meta, L.set)
   setLook(meta, Object.fromEntries(Object.entries(L.was).filter(([k]) => now[k] === (L.set[k] ?? null))))
-  meta.layout.mine.look = { set: now, was: L.was }
+  owner.look = { set: now, was: L.was }
 }

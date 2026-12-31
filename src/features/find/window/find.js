@@ -230,9 +230,11 @@ export function createFind(frame, on) {
   }
 
   const styling = () => Object.keys(look).length > 0
-  function replaceOne() {
+  async function replaceOne() {
     if (!hits.length) return
     if (!standing()) return go(cur)
+    await editor.loadFonts([look.f])
+    if (!standing()) return
     const h = hits[cur]
     if (!editor.change(replaceEdits([h], r.value, o, look))) return on.toast('ההחלפה לא בוצעה')
     // ממשיכים אחרי מה שהוחלף, גם אם הטקסט החדש עצמו מתאים לחיפוש
@@ -241,9 +243,17 @@ export function createFind(frame, on) {
     run()
     if (hits.length) go(cur)
   }
-  function replaceAll() {
+  async function replaceAll() {
     if (timer) run()
-    const n = editor.change(replaceEdits(hits, r.value, o, look))
+    let edits = replaceEdits(hits, r.value, o, look)
+    const at = editor.edits()
+    await editor.loadFonts([look.f])
+    if (editor.edits() !== at) {
+      if (!open) return
+      run()
+      edits = replaceEdits(hits, r.value, o, look)
+    }
+    const n = editor.change(edits)
     run()
     on.toast(n ? `${n} החלפות. Ctrl+Z מבטל את כולן` : 'אין מה להחליף')
   }

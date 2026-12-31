@@ -9,7 +9,7 @@ import { isTemplateRecord } from './templateRecord.js'
 import { versionSummary } from './versionHistory.js'
 import { disk, ls, driveStore } from './disk.js'
 
-export const GENERATOR = 'רושם 0.3.87'
+export const GENERATOR = 'רושם 0.3.91'
 
 // ---------- סידור לקובץ ----------
 export function serializeTab(tab, state) {
@@ -460,7 +460,7 @@ export const PREF_DEFAULTS = {
   colPages: 'part', // חישוב העמודים בטורים אחרי שינוי: מהמקום שהשתנה ('part') או כל החיבור בכל שינוי ('full') – הגדרות › למפתחים
   colEstimate: 'safe', // העמודים בטורים: ההערכה עם מרווח ביטחון ('safe') או ניסיוני – כל עמוד נבדק בבלוק טורים משלו ('exact') – הגדרות › למפתחים
   ruler: false, // הסרגל מעל הדף (תצוגה › סרגל)
-  printVia: 'pdf', // הדפסה דרך PDF עם תצוגה מקדימה ('pdf') או חלון ההדפסה של הדפדפן ('browser') – הגדרות › כתיבה
+  printVia: 'browser', // הדפסה דרך PDF עם תצוגה מקדימה ('pdf') או חלון ההדפסה של הדפדפן ('browser') – הגדרות › כתיבה
   paneExtras: false, // בחלונית הצד גם "הערות" (הערות מגיה) ו"משוב" – הגדרות › ממשק; פתיחה מפקודה מציגה אותן בכל מקרה
   plPane: 'sheets' // חלונית העימוד בפריסת הדפסה: העמודים כמו שיודפסו ('sheets') או הסבר בלבד ('note') – הגדרות › למפתחים
 }
@@ -638,6 +638,13 @@ const PREF_MIGRATIONS = [
     p => {
       if (p.writeLayout === 'flow') p.writeDefaults ??= { print: 'flow' }
       if (p.linesSides === 'off') delete p.linesSides
+    }
+  ],
+  // הדפסה: חלון הדפדפן לכולם, גם למי שבחר אחרת. מי שבוחר שוב PDF – נשאר איתו
+  [
+    9,
+    p => {
+      delete p.printVia
     }
   ]
 ]

@@ -342,7 +342,7 @@ export function exportDOCX(doc, meta, opts = {}) {
     return `<w:pgMar w:top="${tw(m.top)}" w:right="${tw(pg.mirror ? m.outer : m.inner)}" w:bottom="${tw(m.bottom)}" w:left="${tw(pg.mirror ? m.inner : m.outer)}" w:header="${tw(hfE ? hfE.head : Math.max(4, m.top - (pg.headerGap ?? m.top / 2)))}" w:footer="${tw(hfE ? hfE.foot : Math.max(4, pg.footerGap ?? m.bottom / 2))}" w:gutter="${tw(pg.gutter || 0)}"/>`
   }
   const typeXml = r => (START_W[r.start] ? `<w:type w:val="${START_W[r.start]}"/>` : '')
-  const pnFmtW = /heb/.test(pg.pageNumFmt || 'heb') ? 'hebrew1' : 'decimal'
+  const pnFmtW = /heb|daf/.test(pg.pageNumFmt || 'heb') ? 'hebrew1' : 'decimal'
   let midCount = 0 // מספור העמודים מתחיל במקטע הראשון בלבד, ושאר המקטעים ממשיכים
   const pnXml = first => `<w:pgNumType w:fmt="${pnFmtW}"${first ? ` w:start="${pg.firstPage || 1}"` : ''}/>`
   const colsXml = r =>

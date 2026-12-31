@@ -1,4 +1,7 @@
 // חלון פסקה: ריווח, הזחה מיוחדת, עדכון סגנון מהפסקה; חלון גופן
+import { leadChars } from '../styles/leadfield.js'
+import { linePoints, spacingCss } from '../../doc/spacing.js'
+import { gapField, gapUnits, wordSpaceField } from './spacingfields.js'
 import { officeRibbon } from '../shell/ribbon/places.js'
 import { userPrefs } from '../../ctx/prefs.js'
 import { el } from '../../util.js'
@@ -57,6 +60,8 @@ export function paraDialog() {
           const clamp = (n, max) => Math.max(0, Math.min(max, Number(n) || 0))
           const firstIndent = Math.max(-5, Math.min(5, +value('firstIndent') || 0))
           const lh = attrs.lineHeight || style?.lh || 1.35
+          sample.style.letterSpacing = sample.style.wordSpacing = ''
+          sample.style.cssText += ';' + spacingCss({ track: value('track'), wordSpace: value('wordSpace') }).join(';')
           Object.assign(sample.style, {
             direction: attrs.dir === 'ltr' ? 'ltr' : 'rtl',
             textAlignLast: value('lastCenter') ? 'center' : 'auto',
@@ -129,19 +134,24 @@ export function paraDialog() {
           )
         )
       ]
+      const leadSel = leadCountSel(
+          a.leadEnd ? 'until' : a.lead == null ? '' : String(a.lead),
+          x => {
+            f.lead = x === '' ? null : x === 'until' ? 0 : +x
+            f.leadEnd = x === 'until' ? leadTo : null
+          },
+          st ? leadCountName(st) : ''
+        ),
+        untilName = el('label', {}, 'עד אילו תווים')
+      let leadTo = a.leadEnd || st?.leadEnd || '.'
       const lead = [
-        ...checkRow(
-          'מילה ראשונה',
-          leadCountSel(
-            a.leadEnd ? 'until' : a.lead == null ? '' : String(a.lead),
-            x => {
-              f.lead = x === '' ? null : x === 'until' ? 0 : +x
-              f.leadEnd = x === 'until' ? '.' : null
-            },
-            st ? leadCountName(st) : ''
-          ),
-          { on: '1', off: '0', isOn: x => (x === '' ? !!(st?.lead || st?.leadEnd) : x !== '0') }
-        )
+        ...checkRow('מילה ראשונה', leadSel, {
+          on: '1',
+          off: '0',
+          isOn: x => (x === '' ? !!(st?.lead || st?.leadEnd) : x !== '0')
+        }),
+        untilName,
+        leadChars(leadSel, leadTo, v => (leadTo = f.leadEnd = v), [untilName])
       ]
       const special = [
         ...checkRow(
@@ -182,10 +192,14 @@ export function paraDialog() {
           })
         )
       ]
+      const units = gapUnits()
       const gap = (label, key) => {
-        const field = num(a[key], x => {
-          f[key] = x
-        })
+        // גובה השורה לפי מה שנבחר עכשיו בחלון, וגם לפני שהוא הוחל
+        const line = () => {
+          const now = { ...a, ...f }
+          return linePoints({ size: now.size || st?.size, lh: now.lineHeight || st?.lh, exact: now.lineExact })
+        }
+        const field = gapField(a[key], x => (f[key] = x), line, units)
         if (!office) return field
         field.placeholder = String(st?.[key] || 0)
         field.setAttribute('aria-label', label)
@@ -195,17 +209,22 @@ export function paraDialog() {
         section('ריווח'),
         ...row('ריווח שורות', lineSpacingCtl(a, f, st)),
         ...row(
-          office ? 'מרווח בין פסקאות (נק׳)' : 'רווח לפני / אחרי (נק׳)',
+          'רווח בין מילים (%)',
+          wordSpaceField(a.wordSpace, x => (f.wordSpace = x), String(st?.wordSpace || 100))
+        ),
+        ...row(
+          office ? 'מרווח בין פסקאות' : 'רווח לפני / אחרי',
           el(
             'div',
             { style: { display: 'flex', gap: '4px', alignItems: 'center' } },
             gap('לפני', 'spaceBefore'),
             gap('אחרי', 'spaceAfter'),
+            units,
             !office && st
               ? el(
                   'span',
                   { class: 'hint' },
-                  '(לפי הסגנון: ' + (st.spaceBefore || 0) + ' / ' + (st.spaceAfter || 0) + ')'
+                  '(לפי הסגנון: ' + (st.spaceBefore || 0) + ' / ' + (st.spaceAfter || 0) + ' נק׳)'
                 )
               : null
           )
@@ -509,6 +528,7 @@ const STYLE_FROM_PARA = {
   firstIndent: 'firstIndent',
   spaceBefore: 'spaceBefore',
   spaceAfter: 'spaceAfter',
+  wordSpace: 'wordSpace',
   lineHeight: 'lh',
   font: 'font',
   size: 'size'

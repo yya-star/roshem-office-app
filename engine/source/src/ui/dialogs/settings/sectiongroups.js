@@ -13,25 +13,99 @@ export const SECTION_PLACES = {
   hidden: 'מוסתר'
 }
 
+// אותן קבוצות ואותו סדר בכרטיס של כל מפרש ובכרטיס של הטקסט (../layoutmaker/textcard.js)
+const NAMES = {
+  letters: 'אותיות',
+  lines: 'שורות ופסקאות',
+  opening: 'פתיחה ושם',
+  marks: 'סימון',
+  place: 'טורים ומקום',
+  more: 'הגדרות מדור מתקדמות'
+}
 const GROUPS = [
-  ['', ['position', 'columns', 'runIn', 'showTitle', 'lead']],
-  ['גופן, גודל וריווח', ['font', 'fontSize', 'lh', 'align']],
-  ['הגדרות מדור מתקדמות', ['widthFrac', 'sideBySide', 'indent2', 'lastCenter', 'labelBold', 'contMark']]
+  ['', ['position', 'runIn']],
+  ['letters', ['font', 'fontSize', 'wordSpace', 'track', 'color', 'bold', 'points']],
+  ['lines', ['lh', 'align', 'firstIndent', 'indent2', 'lastCenter', 'noteGap', 'startLines', 'joinSame']],
+  [
+    'opening',
+    ['lead', 'leadTo', 'leadSize', 'leadFont', 'showTitle', 'titleFont', 'titleSize', 'titleAlign', 'titleAt']
+  ],
+  ['marks', ['markFmt', 'raise', 'markBold']],
+  [
+    'place',
+    [
+      'columns',
+      'colGap',
+      'colRule',
+      'sideW',
+      'sideGap',
+      'crown',
+      'sideLine',
+      'soloWrap',
+      'catchword',
+      'marginSide',
+      'marginFlow',
+      'sep'
+    ]
+  ],
+  ['more', ['widthFrac', 'sideBySide', 'labelBold', 'contMark']]
 ]
+/** מה מעתיקים כשמחילים קבוצה על כל המפרשים */
+export const SHARED = {
+  letters: ['font', 'fontSize', 'wordSpace', 'track', 'color', 'bold', 'points'],
+  lines: ['lh', 'align', 'firstIndent', 'indent2', 'lastCenter', 'noteGap', 'startLines', 'joinSame'],
+  opening: ['lead', 'leadN', 'leadTo', 'leadSize', 'leadFont', 'titleFont', 'titleSize', 'titleAlign']
+}
+/** מחיל קבוצת הגדרות של מדור על שאר המדורים שמודפסים. כותרות צד בשוליים נשארות כמו שהן
+ * @param {any} L @param {any} from @param {string} group */
+export function shareGroup(L, from, group) {
+  for (const s of L.sections) {
+    if (s === from || !s.systems?.length || s.position === 'hidden' || s.position === 'margin') continue
+    for (const k of SHARED[group])
+      if (from[k] === undefined) delete s[k]
+      else s[k] = from[k]
+  }
+}
+
+/** קבוצה אחת בכרטיס @param {string} id @param {HTMLElement} content @param {boolean} [open] @param {HTMLElement | null} [tool] */
+export const cardGroup = (id, content, open = false, tool = null) =>
+  el(
+    'details',
+    { class: 'sec-extra', 'data-group-of': id, open: open || null },
+    el('summary', {}, NAMES[id]),
+    content,
+    tool
+  )
 
 // The same controls and callbacks are used in the expanded groups and old grid.
-export function sectionFields(grid, organized) {
+/** @param {HTMLElement} grid @param {boolean} organized @param {(group: string) => void} [share] */
+export function sectionFields(grid, organized, share) {
   if (!organized) return linkGrid(grid)
   const nodes = [...grid.children]
   const used = new Set()
-  const groups = GROUPS.map(([title, ids]) => {
+  const groups = GROUPS.flatMap(([title, ids]) => {
     const rows = ids.flatMap(id => {
       const matches = nodes.filter(n => n.dataset.noteField === id)
       matches.forEach(n => used.add(n))
       return matches
     })
     const form = linkGrid(el('div', { class: 'sec-grid sec-field-grid' }, ...rows))
-    return title ? el('details', { class: 'sec-extra' }, el('summary', {}, title), form) : form
+    if (!rows.length) return []
+    if (!title) return [form]
+    const tool =
+      share && SHARED[title]
+        ? el(
+            'button',
+            {
+              type: 'button',
+              class: 'btn sm sec-share',
+              title: 'ההגדרות שבקבוצה הזאת יועתקו לכל המפרשים',
+              onclick: () => share(title)
+            },
+            'להחיל על כל המפרשים'
+          )
+        : null
+    return [cardGroup(title, form, false, tool)]
   })
   const rest = nodes.filter(n => !used.has(n))
   if (rest.length) groups.push(linkGrid(el('div', { class: 'sec-grid sec-field-grid' }, ...rest)))

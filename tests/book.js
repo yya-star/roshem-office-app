@@ -37,14 +37,16 @@ const open = async file => {
     ok('columns for one paragraph', (await see(`({ L }) => new Set(L('${five}').flatMap(e => [...e.querySelectorAll('.ln')]).map(e => Math.round(e.getBoundingClientRect().right / 20))).size`)) === 2)
     await polish({ c: 0 }, five)
     ok('polish removed leaves nothing', !(await ed.evaluate(() => RoshemEditor.polishes().length)))
-    // שורה פחות
-    const lines = `({ L }) => L('${five}').flatMap(e => [...e.querySelectorAll('.ln')]).length`, before = await see(lines)
-    await ed.evaluate(i => RoshemEditor.place({ id: i, unit: 3 }), five)
+    // עוד שורה: בפסקה שהשורה האחרונה שלה כמעט מלאה, כי ההרחבה מוגבלת
+    const full = await see(`() => { const parts = new Map(); let best = ['', 0]; for (const p of document.querySelectorAll('#pages .flow-piece')) parts.set(p.dataset.flowId, [...(parts.get(p.dataset.flowId) || []), p]); for (const all of parts.values()) { const name = all[0].textContent.match(/^פסקה \\d+ /); if (!name || all.length > 1) continue; const l = [...all[0].querySelectorAll('.ln')].at(-1), r = document.createRange(); r.selectNodeContents(l); const w = r.getBoundingClientRect().width / l.getBoundingClientRect().width; if (w > best[1]) best = [name[0], w] } return best }`)
+    const near = await id(full[0])
+    const lines = `({ L }) => L('${near}').flatMap(e => [...e.querySelectorAll('.ln')]).length`, before = await see(lines)
+    await ed.evaluate(i => RoshemEditor.place({ id: i, unit: 3 }), near)
     await page.evaluate(() => 0)
     await ed.evaluate(() => document.querySelector('#roshem-side-polish').click()); await wait(500)
     await ed.evaluate(() => [...document.querySelectorAll('.rf-btn')].find(b => b.textContent === 'להאריך בשורה').click())
     await ed.waitForFunction(() => RoshemEditor.polishes().length === 1, { timeout: 15000 }).catch(() => {}); await wait(900)
-    ok('one line more', (await see(lines)) === before + 1, [before, await see(lines), await ed.evaluate(() => RoshemEditor.polishes())])
+    ok('one line more', (await see(lines)) === before + 1, [full, before, await see(lines), await ed.evaluate(() => RoshemEditor.polishes())])
     await t.shot('b3', out)
     // מפתח
     await ed.evaluate(() => { const T = RoshemEditor.texts().filter(p => /^פסקה (3|20|40) /.test(p.text)); RoshemEditor.addTerm(T.map(p => ({ id: p.id, unit: 6 })), { term: 'רש"י', sub: 'הל\' שבת: א', see: '' }); RoshemEditor.addTerm([{ id: T[0].id, unit: 0 }], { term: 'אור', sub: '', see: 'נר' }) }); await wait(1000)

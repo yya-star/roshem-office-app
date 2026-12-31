@@ -35,6 +35,8 @@ dialog input[type=color] { padding: 1px; height: 30px; width: 60px; }
 dialog .ends { display: flex; gap: 8px; margin-top: 16px; }
 dialog .ends button { font: inherit; padding: 6px 20px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
 dialog .ends button:is([value=ok], [value=save]) { background: #2b4a6f; border-color: #2b4a6f; color: #fff; }
+dialog p { max-width: 430px; margin: 0; line-height: 1.5; }
+dialog .ends button[value=as] { background: #2b4a6f; border-color: #2b4a6f; color: #fff; }
 dialog.tool { width: 460px; box-sizing: border-box; max-height: 88vh; overflow: auto; }
 dialog.tool label.tick { justify-content: flex-start; gap: 9px; margin: 7px 0; cursor: pointer; }
 dialog.tool label.tick span { flex: 1; }
@@ -59,6 +61,15 @@ dialog.tool .terms button { padding: 1px 10px; }
 dialog.tool .split-row select { width: 170px; }
 dialog.tool .split-row input { width: 170px; }
 dialog.tool .split-row [hidden] { display: none; }
+dialog.styled { width: 660px; }
+dialog.styled .split-row select, dialog.styled > label select { width: 250px; }
+.styled-list { max-height: 38vh; overflow: auto; margin-bottom: 8px; }
+.styled-list .split-row { flex-wrap: nowrap; }
+.styled-list b { flex: 0 0 130px; overflow-wrap: anywhere; }
+.styled-list b small { display: block; color: #777; font-weight: 400; }
+.styled-samples > div { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.styled-samples b { color: #2b4a6f; font-size: 9px; }
+.styled-samples q { color: #555; overflow: hidden; text-overflow: ellipsis; }
 .join-list { max-height: 40vh; overflow: auto; }
 .join-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .join-list button { font: inherit; width: 30px; height: 28px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }

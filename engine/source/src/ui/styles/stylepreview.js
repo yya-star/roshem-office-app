@@ -3,6 +3,7 @@ import { el, headingNumber } from '../../util.js'
 import { cssFont, schema } from '../../doc/schema.js'
 import { leadRange } from '../../editor/plugins.js'
 import { frameCss } from '../../doc/paraframe.js'
+import { spacingCss } from '../../doc/spacing.js'
 
 const TEXT =
   'ועיקר הדברים. ככל שהלימוד מסודר והדברים כתובים בלשון בהירה, אפשר לעיין בהם בנחת ולשוב אליהם בעת הצורך. כך מתברר הקשר בין הפרטים ובין הכלל.'
@@ -17,12 +18,14 @@ function typography(sample, d) {
     fontStyle: d.italic ? 'italic' : '',
     textDecoration: d.underline ? 'underline' : '',
     color: d.color || '',
-    letterSpacing: d.track ? d.track / 1000 + 'em' : '',
+    letterSpacing: '',
+    wordSpacing: '',
     textAlign: d.align || 'right',
     lineHeight: String(d.lh || 1.4),
     textAlignLast: d.lastCenter ? 'center' : 'auto',
     overflowWrap: 'anywhere'
   })
+  sample.style.cssText += ';' + spacingCss(d).join(';')
 }
 function indent(p, first, second, text, sample) {
   let n = first || 0
@@ -49,7 +52,7 @@ export function renderParagraphPreview(sample, d, extra = {}) {
     const text = extra.text || TEXT
     const previewNode = schema.nodes.paragraph.create(null, schema.text(text))
     indent(p, d.firstIndent, d.indent2, text, sample)
-    const range = leadRange(previewNode, +d.lead || 0, d.lead === 'until' ? '.' : '')
+    const range = leadRange(previewNode, +d.lead || 0, d.lead === 'until' ? d.leadEnd || '.' : '')
     if (range) {
       const own = d.leadFmt || {},
         base = extra.leadBase || {}

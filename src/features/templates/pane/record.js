@@ -5,6 +5,7 @@ import { checkRecord as check, layoutsInFile, RECORD_KIND } from 'roshem/doc/myl
 import { MARK_FORMATS, HEADING_FORMATS, NUMBER_FORMS, PARA_NUM_FORMATS } from 'roshem/util.js'
 import { HEADING_DECOS } from 'roshem/doc/model.js'
 import { RULE_STYLES } from 'roshem/doc/notelook.js'
+import { pageOf } from '../../commentary/pane/arrange.js'
 
 const APP = 'roshem-office'
 export const STYLE_KEYS = ['v', 'body', 'headings', 'marks', 'rule', 'cover']
@@ -20,7 +21,7 @@ export function labelOf(settings, s, i) {
 export const roleKey = r => r.role + r.n
 
 // מה שהחלונית מציגה בטופס בעצמה. כל שאר השדות של התבנית נשמרים בצד ונמסרים למנוע כמו שהם
-const PAGE = new Set(['size', 'w', 'h', 'top', 'bottom', 'inner', 'outer', 'mirror', 'header', 'headerText', 'pageNum', 'pageNumFmt', 'firstPage', 'gutter', 'hfZones', 'hfPrev'])
+const PAGE = new Set(['size', 'w', 'h', 'top', 'bottom', 'inner', 'outer', 'mirror', 'header', 'headerText', 'pageNum', 'pageNumFmt', 'firstDaf', 'firstPage', 'gutter', 'hfZones', 'hfPrev'])
 const BODY = new Set(['columns', 'colRule', 'headInCols', 'alignCols', 'laneBySection', 'engine', 'notesPlace'])
 const SECTION = new Set(['id', 'title', 'systems', 'roles', 'position', 'columns', 'runIn', 'showTitle', 'lead', 'leadN', 'fontSize', 'font'])
 const SAFE = /^[\p{L}\p{N}\p{M} .,#%'"׳״()_-]{0,80}$/u // ערכים מקובץ נכנסים לעיצוב של הדף
@@ -60,7 +61,7 @@ export function toRecord(meta, settings, systems, { id, name, base }) {
     delete s.systems
   }
   const own = Object.fromEntries(systems.map((s, i) => [roleKey(roleOf(s, i)), settings.of(s, i)]))
-  const { systems: _, ...values } = v
+  const { systems: _, before: __, ...values } = v
   const headings = {}
   for (const [level, h] of Object.entries(meta.styles.heading)) headings[level] = set({ font: h.font, size: h.size, align: h.align, deco: h.deco, num: h.num, ...(h.num === 'custom' && { numBefore: h.numBefore, numForm: h.numForm, numAfter: h.numAfter }), startOn: h.startOn, dropTop: h.dropTop })
   const body = meta.styles.para.body,
@@ -91,7 +92,7 @@ export function toRecord(meta, settings, systems, { id, name, base }) {
 export function fromRecord(rec) {
   // תאריך אחר: תוכנה אחרת שינתה את התבנית מאז, והערכים ששמרנו לעצמנו כבר לא נכונים
   const mine = rec.app?.[APP]
-  if (mine?.saved === rec.saved && mine.values && typeof mine.values === 'object') return mine.values
+  if (mine?.values && mine.saved === rec.saved && typeof mine.values === 'object') return mine.values
   const { page: P, body: B, sections } = rec.layout,
     S = rec.style && typeof rec.style === 'object' ? rec.style : {},
     regular = rec.base === 'regular' || rec.base === 'parallel'
@@ -119,11 +120,13 @@ export function fromRecord(rec) {
     const h = S.headings?.[level]
     if (h) heads[level] = set({ font: text(h.font), size: num(h.size, ...RANGE.size), align: /^(right|center|left)$/.test(h.align) ? h.align : undefined, deco: among(HEADING_DECOS, h.deco), num: h.num === 'none' ? '' : among(HEADING_FORMATS, h.num), start: /^(page|odd|even)$/.test(h.startOn) ? h.startOn : undefined, drop: num(h.dropTop, ...RANGE.dropTop), ...(h.num === 'custom' && { numBefore: label(h.numBefore), numForm: among(NUMBER_FORMS, h.numForm), numAfter: label(h.numAfter) }) })
   }
+  // הסדר והזוגות שבתחתית, לפי התפקיד של כל מדור
+  const keys = new Map(sections.filter(s => s.roles?.length && s.position !== 'end').map(s => [s.id, roleKey(s.roles[0])]))
   const b = S.body || {},
     M = rec.layout.marks || {},
     rules = [M.toraniRule, S.rule]
   return set({
-    v: 3,
+    v: 4,
     template: rec.base,
     paper: 'own',
     w: P.w,
@@ -136,11 +139,12 @@ export function fromRecord(rec) {
     mirror: !!P.mirror,
     header: extra.zones ? 'zones' : !P.header ? '' : P.headerText === 'title' ? 'title' : 'auto',
     pageNum: /^(bottom-center|bottom-outer|top-outer|)$/.test(P.pageNum ?? '') ? P.pageNum || '' : 'bottom-center',
-    pageNumFmt: P.pageNumFmt === 'num' ? 'num' : 'heb',
+    pageNumFmt: ['num', 'daf'].includes(P.pageNumFmt) ? P.pageNumFmt : 'heb',
+    firstDaf: num(P.firstDaf, 2, 400),
     cols: regular ? num(B.columns, 1, 3) : undefined,
     colRule: !!B.colRule,
     headIn: !!B.headInCols,
-    alignCols: !!B.alignCols,
+    alignCols: B.alignCols !== false,
     print: !!B.print,
     font: text(b.font),
     size: num(b.size, ...RANGE.size),
@@ -153,6 +157,7 @@ export function fromRecord(rec) {
     cover: text(S.cover),
     heads,
     roles,
+    ...(rec.layout.groups && { pages: { [rec.base]: pageOf(rec.layout, keys) } }),
     extra
   })
 }

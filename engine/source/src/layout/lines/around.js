@@ -3,9 +3,10 @@
 // רוחב השורה תלוי בגובה שלה בעמוד, ולכן הגוף נשבר לשורות בזמן מילוי העמוד, והמקום בו הוא קטע (seg) ולא שורה.
 // ציון של פירוש מאריך את הטור שלו: אם שורות שכבר נשברו נמצאות עכשיו לידו – חוזרים אליהן ושוברים משם
 import { Flow } from './flow.js'
-import { unitsOf, fillArea, asArea } from './notes.js'
+import { fillArea } from './notes.js'
 import { fillPair, tilted } from './pair.js'
 import { stretchPage, stretchRoom } from './fill.js'
+import { makeSides, colsTo, endsOf, under } from './sidecols.js'
 import { secondIndent } from './shape.js'
 import { notSupported } from './support.js'
 
@@ -13,7 +14,6 @@ const FIT = 0.05,
   LOOSE_FROM = 2.5, // רווח של יותר מכך שורות – בודקים אם אפשר למלא אותו (כמו ב־flow.js)
   STAY = 4, // פירוש שגולש מתחת לגוף עד מספר השורות הזה נשאר בטור שלו
   ROOM = 5, // ובפחות מקום מזה מתחת לגוף (בשורות) אין המשך רחב
-  GAP_LEAST = 0.6, // המרווח שמתחת לגוף הוא שורה של הפירוש, ולפחות החלק הזה ממנה
   SPREAD_MOST = 1.8, // פיקסלים בין שורות הטור, כדי שיגיע בדיוק עד ההמשך הרחב
   WIDE_LEAST = 48, // פיקסלים: המקום הקטן ביותר להמשך רחב
   BELOW_PART = 0.45, // החלק של הביאורים התחתונים, כשהם משאירים מקום לפירושים
@@ -60,39 +60,17 @@ export class Around extends Flow {
   /** הכתר והטורים, כשהביאורים עד need בעמוד. body – יש בעמוד גוף */
   sidesFor(need, body) {
     const key = [need[0], need[1], body, this.height].join()
-    if (!this.sides.has(key)) this.sides.set(key, this.makeSides(need, body))
+    if (!this.sides.has(key)) this.sides.set(key, makeSides(this, need, body))
     return this.sides.get(key)
-  }
-  makeSides(need, body) {
-    const { at } = this,
-      A = this.C.around,
-      out = { crown: null, crownH: 0, from: [at.lanes[0], at.lanes[1]], cols: [null, null] }
-    if (!body) return out
-    const on = i => out.from[i].n < need[i]
-    if (A.crown && on(0) && on(1)) {
-      out.crown = [0, 1].map(i => {
-        const { units } = unitsOf(A.pair.lanes[i].side, out.from[i], need[i], A.crown * 60)
-        return asArea(units.slice(0, A.crown), A.pair.lanes[i].side)
-      })
-      out.crownH = Math.max(...out.crown.map(c => c.h))
-      out.from = out.crown.map(c => c.end)
-    }
-    for (const i of [0, 1]) {
-      if (!on(i)) continue
-      const title = A.titles[i] && !out.crown ? A.titles[i] : '',
-        top = title ? A.title : 0,
-        most = this.height - out.crownH - top,
-        { units } = unitsOf(this.lanes[i], out.from[i], need[i], most, !!out.crown)
-      let k = 0,
-        h = 0
-      while (k < units.length && h + units[k].h <= most + FIT) h += units[k++].h
-      const done = k > 0 && k === units.length && units[k - 1].end.n >= need[i]
-      out.cols[i] = { units: units.slice(0, k), title, top, end: done ? top + h : Infinity }
-    }
-    return out
   }
   near(sides, y) {
     return sides.cols.map(c => !!c && y < c.end - FIT)
+  }
+
+  // ליד אות פתיחה השורה לא מתרחבת כשהפירוש נגמר: האות עומדת ליד הפירוש. held – מה שהיה ליד השורה הקודמת
+  nearAt(sides, y, held) {
+    const now = this.near(sides, y)
+    return held ? now.map((on, i) => on || held[i]) : now
   }
 
   // ---- שורה של הגוף ----
@@ -132,7 +110,7 @@ export class Around extends Flow {
   // כותרת, טבלה או תמונה: נמדדו מראש בכל אחד מהרוחבים
   whole(it, st, sides, y) {
     const near = st.open ? this.near(sides, y) : st.near,
-      n = this.count(near),
+      n = near[0] + 2 * near[1],
       own = it.fits[n],
       top = st.y + (st.open ? (st.l ? own.enter : own.top) : 0),
       e = this.entry({ ...it, ...own }, st, top, own.lines[st.l], near, st.l + 1, st.l + 1 === own.lines.length)
@@ -145,19 +123,26 @@ export class Around extends Flow {
   broken(it, st, sides, y) {
     const { fig } = it,
       beside = !!fig && st.py < fig.h - FIT,
+      letter = !!it.cap && st.py < it.cap.h - FIT,
       // השורות שליד תמונה נשארות ברוחב של הראשונה, כדי שהתמונה לא תעמוד עליהן
-      near = (beside && !st.open && st.near) || this.near(sides, y),
-      own = it.cap && st.py < it.cap.h - FIT ? it.cap.w : 0,
+      near = (beside && !st.open && st.near) || this.nearAt(sides, y, letter && !st.open && st.held),
+      // הזחה תלויה או שלילית לא נכנסת לפירוש שלידה
+      [before, after] = near.some(Boolean) && it.style ? it.style.room : [0, 0],
+      over = Math.max(0, -before - (st.l ? 0 : it.style?.indent || 0)),
+      own = letter ? it.cap.w : over,
       start = own + (st.k === 1 ? st.second || 0 : 0) + (beside && fig.atStart ? fig.w : 0),
-      end = beside && !fig.atStart ? fig.w : 0
+      end = (beside && !fig.atStart ? fig.w : 0) + Math.max(0, -after)
     let line = this.line(it, st.l, near, start, end)
     const closes = line.next === it.seg.length,
       under = beside ? fig.h - st.py - line.h : 0
     // הפסקה גבוהה לפחות כמו התמונה
     if (closes && under > 0) line = { ...line, h: line.h + under }
+    const tall = closes && it.cap && it.shape.hold ? it.cap.h - st.py - line.h : 0
+    if (tall > 0) line = { ...line, h: line.h + tall }
     const e = this.entry(it, st, y, line, near, line.next, closes)
     if (!closes && under > FIT)
       Object.assign(e, { glued: true, low: Math.max(e.low, y + line.h + under) }).next.near = near
+    if (!e.closes && letter) e.next.held = near
     if (!st.l && it.shape?.second && !e.closes)
       e.next.second = secondIndent(this.measure(it), it, line, this.C.around.cw - this.taken(near))
     return e
@@ -166,7 +151,8 @@ export class Around extends Flow {
     return this.C.measureOf(it.band)
   }
   taken(near) {
-    return this.count(near) * this.C.around.outer
+    const { outer } = this.C.around
+    return near[0] * outer[0] + near[1] * outer[1]
   }
   count(near) {
     return near.filter(Boolean).length
@@ -186,7 +172,7 @@ export class Around extends Flow {
   fresh(it, source, l, near, start, end = 0) {
     const { cw, outer } = this.C.around,
       m = this.measure(it),
-      line = m.sized(it, m.lineFrom(source, l, cw, start + near[0] * outer, end + near[1] * outer))
+      line = m.sized(it, m.lineFrom(source, l, cw, start + near[0] * outer[0], end + near[1] * outer[1]))
     return Object.assign(line, { own: start, ownEnd: end, near })
   }
 
@@ -277,7 +263,8 @@ export class Around extends Flow {
   // השורה הראשונה שהרוחב שלה לא מתאים לטורים
   misplaced(rows, sides) {
     return rows.findIndex(r => {
-      const now = this.near(sides, r.st.open ? r.st.y + (r.st.l ? r.it.enter : r.it.top) : r.y)
+      const y = r.st.open ? r.st.y + (r.st.l ? r.it.enter : r.it.top) : r.y,
+        now = this.nearAt(sides, y, !r.st.open && r.st.held)
       return !(r.st.near && !r.st.open) && (now[0] !== r.near[0] || now[1] !== r.near[1])
     })
   }
@@ -354,12 +341,18 @@ export class Around extends Flow {
     const over = Math.max(0, ...sides.cols.map(c => (c ? c.end - low : 0))),
       line = Math.max(0, ...sides.cols.map(c => c?.units[0]?.line.h || 0)) || 16,
       // מתחת לגוף נשארת שורה ריקה, ולידה הטור הצר ממשיך: כך ההמשך הרחב צמוד לטור שלו
-      base = this.under(sides, low, line) || Math.max(full, low + (low ? this.C.around.pair.below : 0)),
+      { pair, catching } = this.C.around,
+      base =
+        under(sides, low, line, catching.body) || Math.max(full, low + (low ? Math.max(pair.below, catching.body) : 0)),
       wide = room - base
     const build = (depth, h, below) => {
-      const cols = sides.cols.map((c, i) => c && this.upTo(c, depth, this.lanes[i])),
-        ends = cols.map((c, i) => c?.end || sides.from[i])
-      return { crown: sides.crown, cols, ends, low, h, below: below ? this.below(ends, need, cols, sides) : null }
+      const { crown, heads, lead, solo } = sides,
+        cols = colsTo(sides, depth, this.lanes),
+        ends = endsOf(sides, cols)
+      return {
+        ...{ crown, heads, lead, solo, cols, ends, low, h },
+        below: below ? this.below(ends, need, cols, sides) : null
+      }
     }
     if (over <= STAY * line + 1 && low + over <= room + FIT) {
       const got = build(Infinity, low, null)
@@ -379,40 +372,17 @@ export class Around extends Flow {
     got.h = Math.max(low, ...got.cols.map(c => c?.bottom || 0))
     return got
   }
-  // איפה נגמרים הטורים שממשיכים מתחת לגוף, או 0 כשאין כאלה
-  under(sides, low, line) {
-    if (!low) return 0
-    let base = 0
-    for (const c of sides.cols) {
-      if (!c || c.end <= low + FIT) continue
-      let y = c.top
-      for (const u of c.units) {
-        if (y >= low + GAP_LEAST * line) break
-        y += u.h
-      }
-      if (y >= low + GAP_LEAST * line) base = Math.max(base, y)
-    }
-    return base
-  }
   // תוספת בין השורות של טור שממשיך מתחת לגוף, כדי שלא יישאר רווח בינו לבין ההמשך שלו
-  spreads({ cols, below }, base) {
+  spreads({ cols, below, solo }, base) {
     return cols.map((c, i) => {
-      const gaps = c && below?.got[i] ? c.units.length - 1 : 0
+      const gaps = c && below?.got[solo < 0 ? i : solo] ? c.units.length - 1 : 0
       return gaps ? Math.max(0, Math.min(SPREAD_MOST, (base - c.bottom) / gaps)) : 0
     })
-  }
-  // השורות של הטור עד הגובה depth
-  upTo(col, depth, lane) {
-    let k = 0,
-      y = col.top
-    while (k < col.units.length && y + col.units[k].h <= depth + FIT) y += col.units[k++].h
-    if (!k) return null
-    return { ...asArea(col.units.slice(0, k), lane), title: col.title, bottom: y }
   }
   below(ends, need, cols, sides) {
     const { pair, named } = this.C.around,
       // שמות המדורים מעל ההמשך – רק כשאין אותם בראש הטורים
-      base = named && !sides.crown && !cols.some(c => c?.title) ? named : pair,
+      base = named && !sides.crown && !sides.heads && !cols.some(c => c?.title) ? named : pair,
       room = this.wide
     let best = null
     for (const p of [base, ...(this.tilt ? tilted(base) : [])]) {
@@ -467,10 +437,10 @@ export class Around extends Flow {
     if (!this.began(end, need)) return false
     // כמה שורות של ביאור חדש יש בעמוד
     if (from.n < need - 1 || !from.l) {
-      const above = [wrap.crown?.[i], wrap.cols[i]].flatMap(
+      const above = [wrap.crown?.[i], ...(wrap.solo === i ? wrap.cols : [wrap.cols[i]])].flatMap(
         c => c?.units.filter(u => u.end.n === end.n && u.end.l) || []
       )
-      notes.lines = Math.min(notes.lines, above.length + (down?.shown || 0))
+      notes.lines = Math.min(notes.lines, above.length + (down?.shown || 0) - this.wanting(i, need))
     }
     return true
   }
@@ -486,7 +456,9 @@ export class Around extends Flow {
       if (this.height <= 0) return this.bare(st)
       const sides = this.sidesFor(st.need, false)
       let cut = null
-      for (const share of [true, false]) {
+      // בלי המשך של פירוש שבצד אין למי להשאיר מקום, והקבוצות שבתחתית ממלאות את העמוד
+      const alone = this.C.grouped && [0, 1].every(i => at.lanes[i].n >= at.lanes[i].need)
+      for (const share of alone ? [false] : [true, false]) {
         this.share = share
         cut = this.settle([], st.need, sides, false)
         this.share = false
@@ -510,7 +482,7 @@ export class Around extends Flow {
     return {
       ...{ b, l, h, floats, later, clipped: true, rows: [], size: 0 },
       notes: { areas: [], h: 0, at: this.at.lanes.map((p, i) => ({ ...p, need: need[i] })) },
-      wrap: { crown: null, cols: [null, null], h, low: h, below: null }
+      wrap: { crown: null, solo: -1, cols: [null, null], h, low: h, below: null }
     }
   }
 
@@ -689,7 +661,7 @@ export class Around extends Flow {
     let added = Math.max(0, Math.min(most, stretchRoom(body, this.lineHeight())))
     const longer = this.lengthened(cut, base + added)
     for (const [i, c] of (longer || wrap).cols.entries()) {
-      if (!c || !(longer || wrap).below.got[i]) continue
+      if (!c || !(longer || wrap).below.got[wrap.solo < 0 ? i : wrap.solo]) continue
       added = Math.min(added, Math.max(0, c.bottom + (c.units.length - 1) * SPREAD_MOST - base))
     }
     added = stretchPage(body, added, this.lineHeight())
@@ -702,8 +674,8 @@ export class Around extends Flow {
   // הגוף התארך: הטורים שלצדו ממשיכים עד base, ומתחתיו נשאר פחות. null – הפירושים היו מגיעים לפחות
   lengthened(cut, base) {
     const { wrap, need, sides, notes } = cut,
-      cols = sides.cols.map((c, i) => c && this.upTo(c, base, this.lanes[i])),
-      ends = cols.map((c, i) => c?.end || sides.from[i])
+      cols = colsTo(sides, base, this.lanes),
+      ends = endsOf(sides, cols)
     this.wide = wrap.h - wrap.base + cut.free
     const below = this.below(ends, need, cols, sides),
       now = [0, 1].map(i => below?.got[i]?.end || ends[i])
@@ -734,7 +706,7 @@ export class Around extends Flow {
         { it } = first
       if (it.solid)
         pieces.push({
-          block: { ...it, ...it.fits[this.count(first.near)] },
+          block: { ...it, ...it.fits[first.near[0] + 2 * first.near[1]] },
           ...{ from: first.l, to: end.l + 1, near: first.near }
         })
       else {
@@ -761,7 +733,10 @@ export class Around extends Flow {
  * @returns {{ part: any, right: number, left: number }} right, left – הרווח שמשאירה יחידה שלמה לטורים */
 export function facing(p, swap, outer) {
   const b = p.block,
-    sides = near => (swap ? [near[1], near[0]] : near).map(on => (on ? outer : 0))
+    sides = near => {
+      const taken = near.map((on, i) => (on ? outer[i] : 0))
+      return swap ? taken.reverse() : taken
+    }
   if (b.solid) {
     const [right, left] = sides(p.near)
     return { part: p, right, left }

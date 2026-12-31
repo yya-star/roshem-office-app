@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // שתי חלוניות בסרגל הצד: רשימת ההערות, ובדיקה לפני הדפסה
 import { builder, select } from '../../../shared/dom.js'
-import { check } from '../../toolbox/window/tools.js'
+import { findings } from './findings.js'
 
 const SHOWN = 400
 const plain = t => t.replace(/[\u0002\ufffc\r\n\f\v]/g, ' ').trim()
 
-/** @param {any} frame @param {{ editor: any, texts: () => any[], systems: () => any[], label: (s: any) => string, go: (from: any, to?: any) => void, fonts: () => string[], issues: () => string[] }} on */
+/** @param {any} frame @param {{ editor: any, texts: () => any[], systems: () => any[], label: (s: any) => string, go: (from: any, to?: any) => void, fonts: any[], issues: () => string[] }} on */
 export function createNotes(frame, on) {
   const el = builder(frame.document)
   let open = false,
@@ -76,19 +76,49 @@ export function createCheck(frame, on) {
   const el = builder(frame.document),
     list = el('div', { class: 'rf-list' }),
     count = el('span', { class: 'rf-count', role: 'status' })
-  function run() {
-    const found = check(on.texts(true), on.fonts()),
-      groups = new Map()
-    for (const f of found) groups.set(f.name, [...(groups.get(f.name) || []), f])
-    const pages = on.issues()
-    const total = found.length + pages.length
+  let turn = 0
+  const button = (label, title, act) => el('button', { type: 'button', class: 'rf-btn', title, onclick: act }, label)
+  /** תיקון בלחיצה. מה שנבדק היה נכון לרגע הבדיקה, ולכן אחרי שינוי במסמך בודקים שוב במקום לתקן במקום הלא נכון */
+  const fix = (at, act, font) => async () => {
+    if (font) await on.editor.loadFonts([font])
+    if (on.editor.edits() !== at) on.toast('המסמך השתנה מאז הבדיקה, והיא רצה עכשיו שוב')
+    else if (!act()) on.toast('התיקון לא בוצע: המסמך פתוח לקריאה בלבד, או שהמקום נעול')
+    run()
+  }
+  /** מעבר למקום. אם הפסקה השתנתה מאז הבדיקה, מה שנמצא מחופש בה שוב, ובלי למצוא אותו עומדים בראשה ולא מסמנים מילים אחרות */
+  const visit = (at, f, was) => {
+    let [from, to] = [f.from, f.to]
+    if (on.editor.edits() !== at) {
+      const now = on.texts(false).find(b => b.id === f.id)?.text
+      if (now === undefined) return run()
+      const near = Math.max(0, from - 4),
+        moved = [near, near + now.length - was.length].find(i => now.startsWith(was.slice(near, to + 4), i))
+      ;[from, to] = moved === undefined ? [0, 0] : [from + moved - near, to + moved - near]
+    }
+    on.go({ id: f.id, unit: from }, { id: f.id, unit: to })
+  }
+  async function run() {
+    const mine = ++turn,
+      at = on.editor.edits(),
+      blocks = on.texts(true),
+      textOf = new Map(blocks.map(b => [b.id, b.text])),
+      groups = await findings({ blocks, fonts: on.fonts, pictures: on.editor.pictures(), style: on.editor.headStyle })
+    if (mine !== turn) return
+    const pages = on.issues(),
+      total = pages.length + groups.reduce((n, g) => n + g.items.length, 0)
     count.textContent = !total ? 'הכול תקין' : total === 1 ? 'דבר אחד לבדוק' : `${total} דברים לבדוק`
+    const change = edits => () => on.editor.change(edits())
     list.replaceChildren(
       ...(pages.length ? [el('div', { class: 'rf-section' }, 'בעימוד'), ...pages.map(t => el('p', {}, t))] : []),
-      ...[...groups].flatMap(([name, all]) => [
-        el('div', { class: 'rf-section' }, `${name} (${all.length})`),
-        ...all.slice(0, 60).map(f => el('button', { type: 'button', class: 'rf-hit', onclick: () => on.go({ id: f.id, unit: f.from }, { id: f.id, unit: f.to }) }, f.text.trim() || 'למעבר למקום')),
-        ...(all.length > 60 ? [el('p', {}, `ועוד ${all.length - 60}`)] : [])
+      ...groups.flatMap(({ name, tip, all, items }) => [
+        el('div', { class: 'rf-section rf-row', title: tip || '' }, el('span', { class: 'rf-count' }, `${name} (${items.length})`), all && button(all.label, 'אפשר לבטל ב־Ctrl+Z', fix(at, change(all.edits), all.font))),
+        ...items.slice(0, 60).map(f => {
+          const hit = el('button', { type: 'button', class: 'rf-hit', onclick: () => visit(at, f, textOf.get(f.id)) }, f.text.trim() || 'למעבר למקום')
+          if (!f.fix) return hit
+          const { label, edits, resize } = f.fix
+          return el('div', { class: 'rf-fixable' }, hit, button(label, 'אפשר לבטל ב־Ctrl+Z', fix(at, edits ? change(edits) : () => on.editor.resizeImage({ id: f.id, unit: f.from }, resize))))
+        }),
+        ...(items.length > 60 ? [el('p', {}, `ועוד ${items.length - 60}`)] : [])
       ])
     )
   }

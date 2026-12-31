@@ -111,7 +111,8 @@ export function addTab(frame, act) {
             { caption: 'הציון שבסמן: מילה אחורה (Alt+Shift+→)', value: -1 },
             { caption: 'העברת ההערה שבסמן אל', menu: new Common.UI.Menu({ menuAlign: 'tl-tr', items: list.map(s => item(s, s.id)) }) },
             { caption: 'הפרדת ההערות למערכות…', value: 'split' },
-            { caption: 'הערות שהוקלדו ביד…', value: 'typed' }
+            { caption: 'הערות שהוקלדו ביד…', value: 'typed' },
+            { caption: 'סגנון שהופך להערות…', value: 'styled' }
           ]
         })
       )
@@ -129,7 +130,7 @@ const OWN = [
   { caption: 'תווים מיוחדים…', value: 'chars' }
 ]
 
-const TEMPLATES = { regular: 'עימוד רגיל', classic: 'ספר קלאסי – הערות בשני טורים', mb: 'משנה ברורה', 'mb:print': 'משנה ברורה – כמו בספר מודפס', sa: 'שולחן ערוך', gemara: 'דף גמרא', parallel: 'טקסט מקביל – הערות מול הפסקה' }
+const TEMPLATES = { regular: 'עימוד רגיל', classic: 'ספר קלאסי – הערות בשני טורים', mb: 'משנה ברורה', 'mb:print': 'משנה ברורה – כמו בספר מודפס', sa: 'שולחן ערוך', gemara: 'דף גמרא', parallel: 'טקסט מקביל – הערות מול הפסקה', 'gemara:nehardea': 'גמרא, נהרדעא', 'sa:friedman': 'שולחן ערוך, פריעדמאן' }
 
 export const label = s => (s.main ? 'הערת שוליים' : s.name.replace(/^רושם – /, ''))
 

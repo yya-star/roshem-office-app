@@ -4,6 +4,7 @@ import { schema } from 'roshem/doc/schema.js'
 import { setZones } from 'roshem/doc/headers.js'
 import { markFor, number, withLabels, noteParagraph } from '../features/view-switch/pane/strip.js'
 import { mbLayoutLook } from 'roshem/doc/mblook.js'
+import { applyPage } from '../features/commentary/pane/arrange.js'
 import { SourceIndex } from '../features/sources/pane/sourceindex.js'
 import { columnRules } from '../features/page-edit/pane/columns.js'
 import { Folds } from '../features/view-switch/pane/folds.js'
@@ -203,15 +204,18 @@ function polishOf(f, first, last) {
 
 const table = (t, find, book) => {
   columnRules(t.rows.map(row => row.map(c => c.w)))
+  // שורה שכל התאים בה ממשיכים מיזוג אינה מצוירת, ולכן גם לא נספרת בגובה של התא
+  const tall = (r, n) => t.rows.slice(r, r + n).filter(row => row.length).length || 1
   return N.table.create(
-    null,
+    { borders: t.lines || null },
     t.rows
-      .filter(row => row.length)
-      .map(row =>
+      .map((row, r) => [row, r])
+      .filter(([row]) => row.length)
+      .map(([row, r]) =>
         N.table_row.create(
           null,
           row.map(c =>
-            N.table_cell.create({ colspan: c.span || 1, colwidth: c.w?.length === (c.span || 1) ? c.w : null }, c.paras.length ? c.paras.flatMap(q => paragraphs({ ...q, level: 0, page: false }, find, book, true)) : [N.paragraph.create()])
+            (c.header ? N.table_header : N.table_cell).create({ colspan: c.span || 1, rowspan: tall(r, c.tall || 1), background: c.background || null, valign: c.valign || null, colwidth: c.w?.length === (c.span || 1) ? c.w : null }, c.paras.length ? c.paras.flatMap(q => paragraphs({ ...q, level: 0, page: false }, find, book, true)) : [N.paragraph.create()])
           )
         )
       )
@@ -529,6 +533,7 @@ function setPage(P, doc, settings) {
     [w, h] = settings.paper(doc)
   const m = v.margin
   Object.assign(P, { w, h, size: 'custom', top: v.top || m, bottom: v.bottom || m, inner: v.inner || m, outer: v.outer || m, mirror: v.mirror, header: !!v.header, headerText: v.header === 'title' ? 'title' : 'auto', pageNum: v.pageNum })
+  if (v.pageNumFmt === 'daf') P.firstDaf = v.firstDaf
   P.pageNumFmt = v.pageNumFmt !== 'doc' ? v.pageNumFmt : doc && hasNumber(doc) && !doc.letters ? 'num' : 'heb'
   if (!doc) return
   P.firstPage = doc.start
@@ -644,7 +649,8 @@ export function buildMeta(book, settings, flow = false) {
   L.body.colGap = (free && !v.cols && first?.cols > 1 && first.gap) || 8
   L.body.colRule = v.colRule || (free && !v.cols && !!first?.rule)
   L.body.headInCols = v.headIn
-  if (free) L.body.alignCols = v.alignCols
+  // היישור מרווח טור אחד, ואז השורות כבר לא זו מול זו
+  L.body.alignCols = v.alignCols && !(v.colGrid && L.body.columns > 1)
   // לכל מערכת מדור משלה בתחתית העמוד. במשנה ברורה המנוע מסדר בעצמו: שני הראשונים זה לצד זה, והשאר מתחתם
   L.body.laneBySection = ['regular', 'classic'].includes(v.template)
   // מראה הדפוס של רושם למשנה ברורה: שמות גדולים למדורים, שורה אחרונה במרכז וכותרת עליונה משלה
@@ -661,6 +667,9 @@ export function buildMeta(book, settings, flow = false) {
     const { w, inner, outer } = L.page
     Object.assign(L.page, { w: Math.max(80, w - inner - outer) + 2 * STRIP, h: 420, top: 0, bottom: 0, inner: STRIP, outer: STRIP, gutter: 0, mirror: false, header: false, pageNum: '', hfZones: null })
   }
+  const keys = new Map(list.map((s, i) => ['x' + (i + 1), roleKey(roleOf(s, i))])),
+    at = new Map([...keys.values()].map((k, i) => [k, i]))
+  if (!flow) applyPage(L, keys, v.pages?.[v.template], key => (at.has(key) ? settings.own(list[at.get(key)], at.get(key)) : []))
   meta.layout = L
   const body = meta.styles.para.body
   body.font = v.font || book.base.font || body.font

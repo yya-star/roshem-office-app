@@ -6,6 +6,8 @@ import { keyName } from '../../editor/notes.js'
 import { checksLine, chk, num, recordKey, row, sel, txt } from '../dialogs/controls.js'
 import { keyWarning } from '../dialogs/settings/keys.js'
 import { frameSection, tabsSection } from '../dialogs/paraframe.js'
+import { TRACK } from '../../doc/spacing.js'
+import { wordSpaceField } from '../dialogs/spacingfields.js'
 import { STYLE_LANGS } from '../../doc/paraframe.js'
 
 const LOOK = [
@@ -13,6 +15,7 @@ const LOOK = [
   'underline',
   'color',
   'track',
+  'wordSpace',
   'border',
   'borderColor',
   'shade',
@@ -81,7 +84,8 @@ export function letterFields(d, paint) {
   own.addEventListener('change', () => set('color')(own.checked ? color.value : null))
   return [
     ...row('צבע', el('div', { class: 'style-color' }, color, el('label', {}, own, ' צבע משלו'))),
-    ...row('ריווח אותיות (אלפיות)', num(d.track, set('track'), 5, -100, 500))
+    ...row('ריווח אותיות (אלפיות)', num(d.track, set('track'), 5, ...TRACK)),
+    ...row('רווח בין מילים (%)', wordSpaceField(d.wordSpace, set('wordSpace')))
   ]
 }
 

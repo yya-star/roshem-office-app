@@ -96,7 +96,8 @@ export class PWMeasure {
 
   // היחידות שאפשר לשבור ביניהן: פסקה/כותרת (נחתכת בין שורות) או בלוק אטומי (תמונה, טבלה, מפריד, דף שער)
   // בפריסת הדפסה (rows) טבלה נחתכת בין שורות: כל שורה היא יחידה, וגבול עמוד בין שורות הוא שורת טבלה (render.js wrap)
-  leaves(doc, rows = false) {
+  // info – הטורים: טבלה שעומדת בטור לא נחתכת (coltables.js)
+  leaves(doc, rows = false, info = null) {
     const out = []
     const visit = (node, pos, blockPos, depth) => {
       const name = node.type.name,
@@ -105,7 +106,7 @@ export class PWMeasure {
         node.isTextblock ||
         node.isAtom ||
         node.isLeaf ||
-        (role === 'table' && !rows) ||
+        (role === 'table' && (!rows || colsAt(info, pos, true) > 0)) ||
         (role === 'row' && rows) ||
         name === 'title_page'
       ) {

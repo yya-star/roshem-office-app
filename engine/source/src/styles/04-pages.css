@@ -373,6 +373,29 @@ section.titlepage {
   font-size: 10pt;
   line-height: 1.5;
 }
+/* שמות הפירושים בראש העמוד, מדורי השוליים ושומרי הדף (layout/lines/draw.js) */
+.flow-heads {
+  position: relative;
+}
+.flow-heads > .flow-side-title {
+  position: absolute;
+  top: 0;
+}
+.margin-stack .flow-side-title {
+  font-size: 9pt;
+  overflow-wrap: anywhere;
+}
+.margin-stack .margin-space {
+  height: 2.5mm;
+}
+.flow-catch {
+  position: absolute;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  line-height: 1.3;
+  padding-left: 1.5em;
+}
 /* רווח קבוע בסוף שורה שלא נמתחת (layout/flow/lineends.js) */
 .line-pad {
   display: inline-block;
@@ -712,6 +735,17 @@ section.titlepage.tp-full {
 }
 .bk-row .bk-body {
   flex: 1;
+}
+/* קו באמצע הרווח שבין הטורים (colRule); ציור בלבד */
+.note-ruled > .flow-lane {
+  position: relative;
+}
+.note-ruled > .flow-lane + .flow-lane::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--gap, 4mm) / -2);
+  border-inline-start: 0.4pt solid #96928c;
 }
 .flow-ncols {
   column-gap: 4mm;

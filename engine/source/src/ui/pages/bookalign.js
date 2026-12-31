@@ -1,21 +1,20 @@
 // @ts-check
-// יישור טורים בעימוד הספר (עימוד בסיסי, משנה ברורה): אחרי העימוד, על העמודים שנבנו – אותו מיישר של חלונית העימוד
+// יישור טורים בעימוד הספר: אחרי העימוד, על העמודים שנבנו – אותו מיישר של חלונית העימוד
 // (sheetalign.js). זה עותק לתצוגה ולהדפסה: החיבור וחלוקת העמודים לא משתנים, ואף עמוד לא מתארך.
-// "למפתחים" › bookColAlign כבוי – כמו קודם. בתבנית: layout.body.alignCols (בלי ערך – לפי התבנית).
+// "למפתחים" › bookColAlign כבוי – כמו קודם. בתבנית: layout.body.alignCols (בלי ערך – מיושר).
 import { userPrefs } from '../../ctx/prefs.js'
-import { isBasicLayout } from '../../doc/basiclayout.js'
 import { alignSheets } from './sheetalign.js'
 
 export const bookAlignOn = () => userPrefs.prefs?.bookColAlign !== false
 
-/** ברירת המחדל לתבנית שלא נקבע בה: עימוד בסיסי ומשנה ברורה @param {any} meta */
-export const bookAlignDefault = meta => isBasicLayout(meta) || meta?.layout?.template === 'mb'
+/** ברירת המחדל לתבנית שלא נקבע בה */
+export const bookAlignDefault = true
 
 /** האם ליישר את טורי הגוף בחיבור הזה @param {any} meta */
 export function bookAlignBody(meta) {
   if (!bookAlignOn() || !meta || meta.word || meta.leaflet) return false
   const v = meta.layout?.body?.alignCols
-  return v == null ? bookAlignDefault(meta) : !!v
+  return v == null ? bookAlignDefault : !!v
 }
 
 /**

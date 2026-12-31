@@ -5,6 +5,8 @@ import { systemDefaults } from './book.js'
 import { cleanExtra, fontsOf, fromRecord, roleOf, roleKey, toRecord } from '../features/templates/pane/record.js'
 import { flowValues } from '../features/view-switch/pane/folds.js'
 import { Library, newId } from '../features/templates/pane/library.js'
+import { cleanPages } from '../features/commentary/pane/arrange.js'
+import { READY, readyRecord } from '../features/commentary/pane/ready.js'
 
 // אפשרויות של כותרות הצד, ושל כל רמת כותרת
 export const SIDE_HEAD = { side: 'right', look: 'plain', align: '', color: '', bold: false, at: 'line' }
@@ -19,8 +21,10 @@ export const TEMPLATES = {
   'mb:print': 'משנה ברורה – כמו בספר מודפס',
   sa: 'שולחן ערוך',
   gemara: 'דף גמרא',
-  parallel: 'טקסט מקביל – הערות מול הפסקה'
+  parallel: 'טקסט מקביל – הערות מול הפסקה',
+  ...Object.fromEntries(Object.entries(READY).map(([k, r]) => [r.base + ':' + k, r.name]))
 }
+const SHAPES = Object.keys(TEMPLATES).filter(k => !k.includes(':'))
 
 // מקומות להערות. בצדדים: רק בתבניות שהגוף בהן באמצע
 const PLACES = { bottom: 'בתחתית העמוד', margin: 'בשולי העמוד', end: 'בסוף החיבור', inner: 'בצד הפנימי', outer: 'בצד החיצוני' }
@@ -28,7 +32,7 @@ export const placesOf = template =>
   (['sa', 'gemara'].includes(template) ? ['inner', 'outer', 'bottom', 'margin', 'end'] : template === 'mb' ? ['bottom', 'margin', 'end'] : ['bottom', 'margin', 'end']).map(k => [k, PLACES[k]])
 
 const DEFAULTS = {
-  v: 3,
+  v: 4,
   template: 'regular',
   paper: 'doc', // doc – כמו במסמך
   w: 0, // של דף במידה אחרת
@@ -42,10 +46,11 @@ const DEFAULTS = {
   header: 'doc', // מהמסמך; כשאין בו כותרת – הפרק הנוכחי
   pageNum: 'bottom-center',
   pageNumFmt: 'doc',
+  firstDaf: 2, // במספור דף ועמוד
   cols: 0, // 0 – כמו במסמך, לפי המקטעים
   colRule: false,
   headIn: false, // כותרות בתוך הטור ולא לרוחב כולם
-  alignCols: false,
+  alignCols: true, // סוף הטורים באותו גובה, בטקסט ובהערות
   colGrid: false, // שורות הטורים זו מול זו. משנה את מספר העמודים, ולכן רק למי שבחר
   shrink: false,
   paraNum: '', // מספור של פסקאות הטקסט, מחדש בכל כותרת
@@ -67,6 +72,9 @@ const DEFAULTS = {
   sources: false, // מפתח מקורות בסוף
   print: false, // משנה ברורה במראה של ספר מודפס
   roles: {}, // תפקיד של מערכת → מה שהתבנית קובעת לה
+  ready: '', // דף מוכן לפי ספר מודפס, שההגדרות יצאו ממנו
+  before: null, // ההגדרות שהיו לפני הדף המוכן. הוא קובע גם דף, שוליים וגודל, והם חוזרים כשעוזבים אותו
+  pages: {}, // צורת דף ← סדר המפרשים, זוגות, ומה שנקבע לשני הפירושים שבצדדים
   extra: null, // מה שבתבנית מרושם, ואין לו שדה בטופס
   systems: {}
 }
@@ -92,7 +100,7 @@ const pick = (base, v) => Object.fromEntries(Object.keys(base).map(k => [k, type
 // קובץ יכול להגיע ממקום אחר, ולכן נלקחים ממנו רק ערכים מהסוג הנכון
 const primitives = s => Object.fromEntries(Object.entries(s).filter(([, x]) => ['string', 'number', 'boolean'].includes(typeof x)))
 const clean = v => {
-  const out = { ...DEFAULTS, systems: {}, roles: {}, heads: {}, extra: cleanExtra(v?.extra), side: pick(SIDE_HEAD, v?.side) }
+  const out = { ...DEFAULTS, systems: {}, roles: {}, heads: {}, pages: cleanPages(v?.pages, SHAPES), extra: cleanExtra(v?.extra), side: pick(SIDE_HEAD, v?.side) }
   for (const level of [1, 2, 3, 4]) if (v?.heads?.[level]) out.heads[level] = pick(HEAD, v.heads[level])
   for (const k in DEFAULTS) if (typeof DEFAULTS[k] !== 'object' && typeof v?.[k] === typeof DEFAULTS[k]) out[k] = v[k]
   // עד גרסה 0.5 לא היה "כמו במסמך": מה שנשאר כברירת המחדל של אז לא נבחר על ידי המשתמש
@@ -102,7 +110,11 @@ const clean = v => {
   }
   // ועד 0.6 לא היו טורים לפי המסמך
   if (v && (v.v || 0) < 3 && out.cols === 1) out.cols = 0
+  // ועד 0.13 סוף הטורים לא היה באותו גובה, אלא למי שהדליק
+  if (v && (v.v || 0) < 4) out.alignCols = DEFAULTS.alignCols
   out.v = DEFAULTS.v
+  if (READY[out.ready]?.base !== out.template) out.ready = ''
+  if (out.ready && v.before && typeof v.before === 'object') out.before = clean({ ...v.before, before: null, ready: '' })
   if (!TEMPLATES[out.template] || out.template.includes(':')) out.template = DEFAULTS.template
   for (const [k, r] of Object.entries(v?.roles || {})) if (/^[a-z]+\d+$/.test(k) && r && typeof r === 'object') out.roles[k] = primitives(r)
   for (const [k, s] of Object.entries(v?.systems || {})) {
@@ -151,19 +163,28 @@ export class Settings {
 
   /** התבנית שבחרו ברשימה. צורה של אותה תבנית כתובה אחרי נקודתיים @param {string} value */
   pick(value) {
-    const [template, look] = value.split(':')
+    const [template, look] = value.split(':'),
+      before = this.values.before || { ...this.values, before: null, ready: '' }
+    if (READY[look]) {
+      this.values = clean({ ...fromRecord(readyRecord(look)), ready: look, before })
+      return this.save()
+    }
+    if (this.values.ready) this.values = clean(before)
     this.assign({ template, print: look === 'print', roles: {}, extra: null, ...(this.values.header === 'zones' && { header: 'doc' }) })
   }
   get picked() {
-    return this.values.template + (this.values.template === 'mb' && this.values.print ? ':print' : '')
+    const { template, print, ready } = this.values
+    return template + (ready ? ':' + ready : template === 'mb' && print ? ':print' : '')
   }
 
   /** שמירת מה שרואים כתבנית @param {string} name @param {any} meta @param {any[]} systems לפי הסדר בעימוד */
   saveAs(name, meta, systems) {
-    const { template } = this.values
+    const { template, before } = this.values
     const rec = this.library.save(toRecord(meta, this, systems, { id: this.library.byName(name)?.id || newId(), name, base: template === 'classic' ? 'regular' : template }))
     // מכאן החיבור משתמש בתבנית ששמרו, והיא מוצגת כבחירה
     this.use(rec.id)
+    // מה שהיה לפני הדף המוכן נשאר, כדי שאפשר יהיה לחזור אליו
+    if (before && this.values.ready) this.assign({ before })
     return rec
   }
   /** עיצובים מהגרסאות הקודמות נכנסים לתיקייה המשותפת, פעם אחת */
@@ -191,11 +212,13 @@ export class Settings {
   }
   /** התבנית השמורה שהחיבור נראה בדיוק כמוה, או ריק */
   get current() {
-    const now = JSON.stringify(clean(this.values))
-    return this.library.records.find(r => JSON.stringify(clean(fromRecord(r))) === now)?.id || ''
+    const plain = v => JSON.stringify({ ...clean(v), before: null }),
+      now = plain(this.values)
+    return this.library.records.find(r => plain(fromRecord(r)) === now)?.id || ''
   }
 
   reset() {
+    if (this.values.ready) return this.pick(this.picked)
     this.values = { ...clean(null), template: this.values.template, print: this.values.print }
     this.save()
   }
@@ -221,6 +244,34 @@ export class Settings {
     return { ...systemDefaults(s, i, this.values.template), ...this.values.roles[roleKey(roleOf(s, i))], ...this.values.systems[this.key(s)] }
   }
 
+  /** חזרה למה שהתבנית קובעת */
+  clearSystem(s, k) {
+    const { [k]: _, ...rest } = this.values.systems[this.key(s)] || {}
+    this.values.systems[this.key(s)] = rest
+    this.save()
+  }
+
+  /** מה שנקבע במפורש למערכת: בתבנית, ומעליה מה שהמשתמש בחר */
+  own(s, i) {
+    return [this.values.roles[roleKey(roleOf(s, i))], this.values.systems[this.key(s)]]
+  }
+
+  /** הסידור של צורת הדף הנוכחית @param {{ order?: string[], pairs?: string[][] | null, sides?: any }} change */
+  setPage(change) {
+    const { template, pages } = this.values
+    this.values.pages = { ...pages, [template]: { order: [], pairs: null, sides: {}, ...pages[template], ...change } }
+    this.save()
+  }
+
+  /** @param {any} page הסדר והזוגות @param {[any, any][]} moves מערכת ← המקום שלה */
+  arrange(page, moves) {
+    for (const [s, at] of moves) {
+      const { marginSide, ...rest } = this.values.systems[this.key(s)] || {}
+      this.values.systems[this.key(s)] = { ...rest, ...at }
+    }
+    this.setPage(page)
+  }
+
   setHead(level, k, v) {
     this.values.heads = { ...this.values.heads, [level]: { ...HEAD, ...this.values.heads[level], [k]: v } }
     this.save()
@@ -238,10 +289,12 @@ export class Settings {
 
   /** ההגדרות שמורות לפי שם המערכת, ועוברות יחד איתו */
   rename(from, to) {
-    for (const k of Object.keys(this.values.systems)) {
-      const [template, name] = k.split('|')
-      if (name === from) this.values.systems[template + '|' + to] = this.values.systems[k]
-    }
+    // גם במה שיחזור כשיוצאים מדף מוכן
+    for (const systems of [this.values.systems, this.values.before?.systems || {}])
+      for (const k of Object.keys(systems)) {
+        const [template, name] = k.split('|')
+        if (name === from) systems[template + '|' + to] = systems[k]
+      }
     this.save()
   }
 }

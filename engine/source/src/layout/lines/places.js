@@ -6,13 +6,16 @@ export function piecesOf(data) {
   if (data.ledger) return data.ledger
   const out = (data.ledger = []),
     put = (b, lines) => out.push([b.key, lines[0].from, lines.at(-1).to])
-  for (const g of data.side?.groups || []) put(g.block, g.lines)
+  for (const g of data.side?.groups || []) if (g.block) put(g.block, g.lines)
   for (const b of data.floats || []) put(b, b.lines)
   for (const run of data.body)
     for (const p of run.columns ? run.columns.flat() : run.pieces) put(p.block, p.block.lines.slice(p.from, p.to))
-  const { crown = null, cols = [], below = null } = data.wrap || {},
-    areas = [...(crown || []), ...cols.filter(Boolean), ...(below?.bands || []), ...data.areas]
-  for (const p of areas.flatMap(a => a.cols?.flat() || [])) {
+  const { crown = null, cols = [], below = null, solo = -1 } = data.wrap || {},
+    // פירוש שעומד בשני הצדדים מתחיל בצד שלו
+    sides = solo === 1 ? [cols[1], cols[0]] : cols,
+    areas = [...(crown || []).filter(Boolean), ...sides.filter(Boolean), ...(below?.bands || []), ...data.areas],
+    margins = (data.side?.groups || []).flatMap(g => g.col || [])
+  for (const p of [...areas.flatMap(a => a.cols?.flat() || []), ...margins]) {
     if (p.line) for (const x of p.line.parts) out.push([x.block.key, x.from, x.to])
     else if (!p.rule) put(p.block, p.lines)
   }

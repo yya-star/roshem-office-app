@@ -50,6 +50,11 @@ const STYLE = `
 .rf-list { flex: 1; min-height: 60px; overflow-y: auto; margin: 0 -10px -10px; padding: 0 6px 8px; user-select: text; }
 .rf-section { position: sticky; top: 0; background: #f3f5f8; color: #555; font-size: 12px; font-weight: 600; padding: 4px 8px; margin: 0; }
 .rf-hit { display: block; width: 100%; text-align: right; font: inherit; line-height: 1.45; border: 0; border-bottom: 1px solid #eef0f2; background: none; padding: 6px 8px; cursor: pointer; overflow-wrap: anywhere; }
+.rf-fixable { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #eef0f2; padding-inline-end: 6px; }
+.rf-fixable .rf-hit { flex: 1; min-width: 0; border-bottom: 0; }
+.rf-fixable .rf-btn { flex: none; height: 24px; font-size: 12px; }
+.rf-section { flex-wrap: wrap; }
+.rf-section .rf-count { flex: 1 0 150px; }
 .rf-hit:hover { background: #f0f4f9; }
 .rf-hit.cur { background: #dfe8f3; }
 .rf-hit mark { background: #ffe58a; color: inherit; padding: 0; }
@@ -93,7 +98,7 @@ export function addExtras(frame, on) {
   }
   smart()
 
-  const fontPicker = installFontPicker(frame, on.fonts),
+  const fontPicker = installFontPicker(frame, on.fonts, editor),
     picker = createPicker(window, on.fonts),
     side = addSide(frame, on.version, on.dated, (title, address) => tools.file(title, address))
   const find = createFind(frame, {
@@ -110,7 +115,7 @@ export function addExtras(frame, on) {
   const search = side.search({ box: find.box, show: find.show, hide: find.hide })
   const notes = createNotes(frame, { ...on, texts, go }),
     notesPanel = side.panel('notes', 'רשימת ההערות', notes),
-    review = createCheck(frame, { ...on, texts, go, fonts: () => names }),
+    review = createCheck(frame, { ...on, texts, go }),
     reviewPanel = side.panel('check', 'בדיקה לפני הדפסה', review),
     polish = createPolish(frame, { ...on, go, fit: (id, dir) => on.fit(id, dir) }),
     polishPanel = side.panel('polish', 'ליטוש העמוד: פסקאות, שורות ואותיות פתיחה', polish),

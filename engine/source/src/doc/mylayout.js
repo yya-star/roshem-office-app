@@ -6,7 +6,8 @@
 import { clone } from '../util.js'
 import { appLook, cleanApp, cleanStyle, lookOfRecord, styleFromLook } from './layoutstyle.js'
 import { enterLook, leaveLook, roleIndex } from './looks.js'
-import { READY_TEMPLATES, TEMPLATES, ensureSystemsAssigned, layoutKey } from './model.js'
+import { cleanPageFields } from './pagefields.js'
+import { READY_TEMPLATES, TEMPLATES, ensureSystemsAssigned, layoutKey, namedTitles } from './model.js'
 import { SIDE_ALIGN, SIDE_COLORS, SIDE_LOOKS, SIDE_PLACES, TORANI_RULES } from './notelook.js'
 
 export { layoutKey }
@@ -32,6 +33,7 @@ export function layoutToRecord(meta, name, desc = '', look, cover) {
   const id = L.mine?.id || Math.random().toString(36).slice(2, 10)
   delete L.mine
   delete L.preset
+  delete L.ready
   const saved = new Date().toISOString()
   const style = look
     ? { style: styleFromLook(look, cover), app: appLook(look, saved) }
@@ -81,6 +83,7 @@ export function applyMyLayout(meta, rec) {
   const kept = meta.layouts[MINE + rec.id]
   const same = kept && kept.mine?.saved === rec.saved
   meta.layout = same ? clone(kept) : layoutFromRecord(rec, meta.systems)
+  if (!same) namedTitles(meta)
   ensureSystemsAssigned(meta)
   enterLook(meta, same ? kept.mine.look?.set : lookOfRecord(rec))
 }
@@ -147,6 +150,7 @@ export function checkRecord(rec) {
   const out = clone(rec)
   out.name = out.name.trim().slice(0, 60)
   out.desc = typeof out.desc === 'string' ? out.desc.slice(0, 200) : ''
+  cleanPageFields(out.layout)
   const marks = cleanMarks(L.marks)
   if (marks) out.layout.marks = marks
   else delete out.layout.marks

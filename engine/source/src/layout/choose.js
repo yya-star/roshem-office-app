@@ -44,9 +44,7 @@ export async function layoutDocument(doc, meta, measureRoot, pagesRoot, opts = {
       progress: opts.progress,
       runIn: userPrefs.prefs?.notesRunIn !== 'off',
       // אותה הגדרה כמו ביישור הטורים של המנוע הקודם (ui/pages/bookalign.js), אבל תמיד ולא רק בלחיצה
-      alignCols:
-        userPrefs.prefs?.bookColAlign !== false &&
-        !!(m.layout.body.alignCols ?? (isBasicLayout(meta) || m.layout.template === 'mb')),
+      alignCols: userPrefs.prefs?.bookColAlign !== false && (m.layout.body.alignCols ?? true) !== false,
       // השורות בטורי הגוף זו מול זו. העימוד הבסיסי נראה כמו פריסת ההדפסה, ושם הרווחים מדויקים
       colGrid: userPrefs.prefs?.colGrid !== 'off' && !isBasicLayout(meta),
       // מדור אחד בלבד בעמוד במשנה ברורה: בשני טורים, או לרוחב העמוד
@@ -66,6 +64,7 @@ export async function layoutDocument(doc, meta, measureRoot, pagesRoot, opts = {
       sideTitles: m.layout.template === 'sa' && userPrefs.prefs?.bookSides !== 'off',
       reuse: opts.reuse,
       lazy: opts.lazy,
+      range: opts.range,
       makeSerializer: serializer,
       loadImages,
       typeset,

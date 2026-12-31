@@ -46,7 +46,8 @@ export function capBox(m, b) {
   // הדפדפן מצייר את האות כמו בעורך (::first-letter), ומכאן המידות שלה
   const { piece, el } = m.shell(b.style)
   el.classList.add('dropcap')
-  el.style.textIndent = '0'
+  // שורת המדידה היא גם השורה האחרונה, ובמרכז היא הייתה מתרחקת מתחילת השורה
+  Object.assign(el.style, { textIndent: '0', textAlign: 'start', textAlignLast: 'start' })
   const inner = m.chain(first.style, el, cap[0] + 'א'),
     range = document.createRange(),
     look = getComputedStyle(el, '::first-letter'),
@@ -110,6 +111,7 @@ export function shapedLines(m, b) {
   }
   let got = build()
   if (shape.goblet) got = goblet(b, got, build)
+  if (cap && shape.hold && got.y < cap.h) got.lines.at(-1).h += cap.h - got.y
   if (fig) {
     // הפסקה גבוהה לפחות כמו התמונה, ולא נחתכת לידה
     let y = 0

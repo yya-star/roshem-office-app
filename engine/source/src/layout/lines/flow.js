@@ -18,8 +18,9 @@ const FIT = 0.05,
   BELOW_PART = 0.45 // האזורים התחתונים לא לוקחים יותר מזה מהאזור שמעליהם
 
 /** @param {any[]} items @param {any[]} lanes
- * @param {{ pair: any, height: number, gap: number, widows: number, orphans: number, fill: boolean, full: boolean,
- * spare: number, align: boolean, pitches: Map<any, number>, vertical: { mode: string, lines: number, paras: number } | null }} C full – עמודים מלאים; spare – כמה מהרווח שמעל הביאורים התכווץ (gap) */
+ * @param {{ pairs: Map<number, any>, between: number, grouped: boolean, height: number, gap: number, widows: number, orphans: number, fill: boolean, full: boolean,
+ * spare: number, align: boolean, pitches: Map<any, number>, vertical: { mode: string, lines: number, paras: number } | null }} C full – עמודים מלאים; spare – כמה מהרווח שמעל הביאורים התכווץ (gap);
+ * pairs – הזוגות לפי האזור הראשון שלהם; between – המרווח בין אזור לאזור; grouped – קבוצות שהמשתמש סידר */
 export class Flow {
   /** @param {import('./resume.js').Resume | null} [resume] העימוד הקודם, כשיש */
   constructor(items, lanes, C, resume = null) {
@@ -36,6 +37,7 @@ export class Flow {
     this.share = false // האזור העליון משאיר מקום לאזורים שמתחתיו
     this.tilt = false // רוחב אחר לזוג, כשביאור לא נכנס בטור שלו
     this.inner = new Inner(lanes, C.full)
+    if (C.grouped) this.inner.omit([...C.pairs.keys()].flatMap(i => [i, i + 1]))
     this.loose = false // מותרת שורה בודדת של פסקה
     this.section = true // העמוד הבא פותח מקטע ("עמוד ראשון שונה")
     this.met = null // מאיזה עמוד המשיך העימוד הקודם, ומאיזה עמוד כאן
@@ -545,6 +547,10 @@ export class Flow {
   // ---- כותרות צד ----
   /** כותרות הצד של העמוד; מקדם את המקום שלהן */
   side(cut, runs, push = 0) {
+    if (this.C.margins) {
+      const top = this.floatHeight(cut.floats).top + push
+      return this.C.margins.place(this.log.length, cut.notes.at, lane => this.anchors(runs, lane, top), this.C.height)
+    }
     const i = this.lanes.findIndex(l => l.side),
       to = cut.notes.at[i]
     if (!to || to.n >= to.need) return null
@@ -556,7 +562,7 @@ export class Flow {
   // הגובה בעמוד של כל שורה שיש בה ציון של כותרת צד
   anchors(runs, lane, y) {
     const out = [],
-      { atTop } = this.lanes[lane].notesAt
+      atTop = this.lanes[lane].notesAt?.atTop
     const walk = ({ block, from, to, spread = 0 }, y) => {
       const top = y,
         first = block.lines[from]
@@ -591,28 +597,44 @@ export class Flow {
   // הגובה שצריכים האזורים שמתחת לאזור i
   below(i, need, room, ends) {
     const { lanes, at } = this,
-      due = lanes.map((lane, k) => k > i && !lane.side && this.inner.due(k, at.lanes[k], need[k], ends)),
-      rest = lanes.flatMap((_, k) => (due[k] && at.lanes[k].n < due[k].need ? [k] : []))
-    return rest.reduce((a, k) => {
-      const got = fillArea(due[k].lane, at.lanes[k], due[k].need, (room * BELOW_PART) / rest.length)
-      return a + lanes[k].topAfter + (this.C.pair?.below || 0) + (got?.h || 0)
-    }, 0)
+      { pairs, between } = this.C,
+      rest = []
+    for (let k = i + 1; k < lanes.length; k++) {
+      const pair = pairs.get(k)
+      if (pair) {
+        const from = at.lanes.slice(k, k + 2),
+          to = need.slice(k, k + 2)
+        if (from.some((p, j) => p.n < to[j])) rest.push(most => fillPair(pair, from, to, most, true)?.h || 0)
+        k++
+      } else if (!lanes[k].side) {
+        const due = this.inner.due(k, at.lanes[k], need[k], ends)
+        if (at.lanes[k].n < due.need)
+          rest.push(most => lanes[k].topAfter + (fillArea(due.lane, at.lanes[k], due.need, most)?.h || 0))
+      }
+    }
+    return rest.reduce((a, height) => a + between + height((room * BELOW_PART) / rest.length), 0)
   }
   /** הביאורים עד need בכל אזור, בגובה room. strict – null אם ביאור חדש לא מתחיל כאן */
   place(need, room, strict) {
     const got = this.placeAreas(need, room, strict) || (this.share ? this.placeAreas(need, room, strict, true) : null)
-    if (got || !this.tilt || !strict || !this.C.pair) return got
-    for (const pair of tilted(this.C.pair)) {
+    if (got || !this.tilt || !strict) return got
+    for (const pair of [...this.C.pairs.values()].flatMap(tilted)) {
       const other = this.placeAreas(need, room, strict, true, pair)
       if (other) return other
     }
     return null
   }
-  // share – כל אזור משאיר מקום לאלה שמתחתיו, גם כשהוא עצמו נמשך לעמוד הבא
-  placeAreas(need, room, strict, share = false, pair = this.C.pair) {
+  // כמה שורות מעבר לשתיים רוצים מהביאור החדש שלפני need (startLines)
+  wanting(i, need) {
+    return Math.max(0, (this.lanes[i].notes[need - 1]?.startLines || 2) - 2)
+  }
+  // share – כל אזור משאיר מקום לאלה שמתחתיו, גם כשהוא עצמו נמשך לעמוד הבא. slant – זוג אחד ברוחב אחר
+  placeAreas(need, room, strict, share = false, slant = null) {
     const base = this.at.lanes,
+      { pairs, between, gap, grouped } = this.C,
       out = { areas: [], h: 0, at: [], lines: Infinity, split: false, moved: false }
-    let y = 0
+    let y = 0,
+      paired = false
     // רושם מה נכנס מהאזור; false – העמוד לא יכול להיגמר כאן
     const take = (i, got, to = need[i]) => {
       const p = base[i],
@@ -627,46 +649,57 @@ export class Flow {
       if (!strict) return true
       // רק הביאור האחרון רשאי להמשיך בעמוד הבא, ורק אם התחיל כאן
       if (!got || end.n < to - 1 || !end.l) return false
-      if (!(p.n === to - 1 && p.l)) out.lines = Math.min(out.lines, got.shown)
+      if (!(p.n === to - 1 && p.l)) out.lines = Math.min(out.lines, got.shown - this.wanting(i, to))
       return true
     }
+    // מתחת לקבוצה או לזוג שנמשכים לעמוד הבא אין ביאורים אחרים
+    const stopped = () => (paired || grouped) && out.split && !share
     for (let i = 0; i < this.lanes.length; i++) out.at.push({ ...base[i], need: need[i] })
-    if (pair) {
-      let most = room - this.C.gap
+    const placePair = (i, pair) => {
+      const lead = y && between,
+        start = y ? y + lead : gap,
+        [at, to] = [base.slice(i, i + 2), need.slice(i, i + 2)]
+      let most = room - start
       if (share) {
         // ההערות שבתחתית – לפי מה שהזוג מגיע אליו כשכל המקום שלו
-        const all = this.inner.any && fillPair(pair, base, need, most),
-          ends = all ? base.map((p, i) => all.got[i]?.end || p) : need.map(n => ({ n, l: 0 }))
-        most -= this.below(1, need, room, ends)
+        const all = this.inner.any && fillPair(pair, at, to, most, y > 0),
+          ends = all ? out.at.map((p, k) => all.got[k - i]?.end || p) : need.map(n => ({ n, l: 0 }))
+        most -= this.below(i + 1, need, room, ends)
       }
-      const got = fillPair(pair, base, need, most)
+      const got = stopped() ? null : fillPair(pair, at, to, most, y > 0)
       if (got) {
+        if (lead) got.bands[0] = { ...got.bands[0], lead }
         out.areas.push(...got.bands)
-        y = this.C.gap + got.h
+        y = start + got.h
       }
-      for (const i of [0, 1]) if (!take(i, got?.got[i])) return null
+      return [0, 1].every(k => take(i + k, got?.got[k]))
     }
-    for (let i = pair ? 2 : 0; i < this.lanes.length; i++) {
+    for (let i = 0; i < this.lanes.length; i++) {
+      const pair = pairs.get(i)
+      if (pair) {
+        if (!placePair(i, slant?.at === i ? slant : pair)) return null
+        paired = true
+        i++
+        continue
+      }
       if (this.lanes[i].side || base[i].n >= need[i]) continue
       const { lane, need: to, view } = this.inner.due(i, base[i], need[i], out.at)
       out.at[i].view = view
       if (base[i].n >= to) continue
-      const lead = (y && pair?.below) || 0, // המרווח שמתחת לזוג
-        top = y ? lane.topAfter + lead : this.C.gap + lane.top
-      // מתחת לזוג שנמשך לעמוד הבא אין ביאורים אחרים
-      const got =
-        pair && out.split && !share
-          ? null
-          : fillArea(
-              lane,
-              base[i],
-              to,
-              room - y - top - (share ? this.below(i, need, room, out.at) : 0),
-              false,
-              this.C.align
-            )
+      const lead = y && between,
+        top = y ? lane.topAfter + lead : gap + lane.top,
+        most = room - y - top - (share ? this.below(i, need, room, out.at) : 0),
+        got = stopped() ? null : fillArea(lane, base[i], to, most, false, this.C.align)
       if (got) {
-        out.areas.push({ head: lane.head, lead, widths: Array(lane.cols).fill(1), cols: got.cols, spread: got.spread })
+        out.areas.push({
+          head: lane.head,
+          lead,
+          widths: Array(lane.cols).fill(1),
+          cols: got.cols,
+          spread: got.spread,
+          gap: lane.gap ?? null,
+          ruled: lane.ruled
+        })
         y += top + got.h
       }
       if (!take(i, got, to)) return null

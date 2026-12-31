@@ -39,6 +39,29 @@ body { display: flex; flex-direction: column; font: 13px 'Segoe UI', Arial, sans
 #fields .pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 8px; }
 #fields .pick button { flex: auto; }
 #fields .pick button[aria-pressed=true] { background: #dfe8f3; border-color: #2b4a6f; font-weight: 600; }
+#fields .group { border-top: 1px solid #e6e8eb; margin: 0; }
+#fields .group > summary { padding: 8px 0; }
+#fields .group[open] { padding-bottom: 8px; }
+#fields .own-color { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+#fields .own-color input[type=color] { width: 44px; padding: 1px; }
+#fields .signs { width: 72px !important; }
+.page-map { display: flex; gap: 4px; justify-content: center; margin: 4px 0 10px; }
+.map-page { width: 172px; min-height: 176px; border: 1px solid #9aa3ad; border-radius: 3px; padding: 7px; display: flex; flex-direction: column; gap: 4px; background: #fff; }
+.map-top { flex: 1; display: flex; gap: 4px; min-height: 84px; }
+.map-text { flex: 1; display: grid; place-items: center; background: #e9ebee; border-radius: 2px; color: #555; font-size: 12px; }
+.map-row { display: flex; gap: 4px; }
+.map-margin { width: 46px; display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
+#fields .map-box { flex: 1; min-width: 0; min-height: 24px; padding: 2px 3px; font-size: 11px; line-height: 1.2; overflow: hidden; border: 1px solid var(--of); border-radius: 2px; background: color-mix(in srgb, var(--of) 14%, #fff); }
+#fields .map-margin .map-box { flex: none; }
+#fields .map-side { flex: 0 0 38px; }
+#fields .map-box[aria-pressed=true] { background: color-mix(in srgb, var(--of) 34%, #fff); font-weight: 600; }
+.place-area h4 { font-size: 12px; font-weight: 600; color: #555; margin: 8px 0 2px; }
+.place-row { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.place-row > span { flex: 0 0 72px; }
+.place-row[data-area=bottom] > span { flex-basis: 46px; }
+.place-row select { flex: 1; min-width: 0; }
+.place-row.paired { border-inline-start: 3px solid #9db4d0; padding-inline-start: 5px; }
+#fields .place-tool { padding: 2px 6px; min-width: 27px; }
 #fields .hint { color: #666; line-height: 1.5; margin: 8px 0; }
 #form footer { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid #d5d8dc; }
 #form .done { background: #2b4a6f; border-color: #2b4a6f; color: #fff; }
@@ -50,6 +73,9 @@ body { display: flex; flex-direction: column; font: 13px 'Segoe UI', Arial, sans
   #form { width: auto; max-height: 55%; border-inline-end: 0; border-bottom: 1px solid #d5d8dc; }
 }
 /* המקום של פס הגלילה שמור תמיד: העמוד מותאם לרוחב, ופס שמופיע ונעלם היה משנה אותו שוב ושוב */
+/* שורת כותרת מודגשת וממורכזת רק אם כך נכתבה, וטבלה בלי קווים מוצגת כמו שתודפס */
+:is(#pages, #sheets, #measure) th { font-weight: inherit; }
+:is(#pages, #sheets, #measure) table[data-borders=none] :is(td, th) { border-color: transparent; }
 #scroll { flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; position: relative; }
 #pages { width: max-content; min-width: 100%; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 14px; zoom: var(--zoom, 1); }
 #pages > .sheet-shell { position: relative; flex: none; width: var(--w); height: var(--h); }

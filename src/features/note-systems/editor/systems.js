@@ -41,6 +41,14 @@
 		this.Footnote.SetNumber(number, PRS.GetSectPr(), false);
 	};
 
+	// אחרי ביטול העורך ממשיך להחזיק ברשימה הערה שכבר אינה, והיא הייתה נספרת
+	const undone = CDocument.prototype.UpdateAfterUndoRedo;
+	CDocument.prototype.UpdateAfterUndoRedo = function () {
+		this.ClearListsCache();
+		turn++;
+		return undone.apply(this, arguments);
+	};
+
 	// הערה חדשה נכתבת בכיוון של הפסקה שהיא מסומנת בה, גם כשסגנון ההערות של המסמך לא קובע כיוון
 	const addFootnote = CDocument.prototype._addFootnote;
 	CDocument.prototype._addFootnote = function () {
@@ -87,14 +95,11 @@
 		});
 	};
 
-	/** מערכת חדשה היא סגנון חדש, מבוסס על סגנון הערת השוליים, בצבע ובגופן משלו */
-	api['addSystem'] = look => {
-		const doc = logic(),
-			styles = doc.GetStyles(),
+	/** מערכת חדשה היא סגנון חדש, מבוסס על סגנון הערת השוליים, בצבע ובגופן משלו. כאן בלי לפתוח פעולה, כדי שביטול אחד יחזיר גם כמה מערכות */
+	api.newSystem = look => {
+		const styles = logic().GetStyles(),
 			name = 'רושם – ' + look['name'];
 		if (styles.GetStyleIdByName(name)) return styles.GetStyleIdByName(name);
-		if (doc.IsSelectionLocked(AscCommon.changestype_Document_Styles)) return null;
-		doc.StartAction(AscDFH.historydescription_Document_AddNewStyle);
 		const style = new AscWord.CStyle(name, styles.GetDefaultFootnoteText(), null, styletype_Paragraph, false);
 		style.SetQFormat(true);
 		const pr = { Color: color(look['color']) };
@@ -106,7 +111,13 @@
 		const text = new CTextPr();
 		text.Set_FromObject(pr);
 		style.Set_TextPr(text);
-		const id = styles.Add(style);
+		return styles.Add(style);
+	};
+	api['addSystem'] = look => {
+		const doc = logic();
+		if (doc.IsSelectionLocked(AscCommon.changestype_Document_Styles)) return null;
+		doc.StartAction(AscDFH.historydescription_Document_AddNewStyle);
+		const id = api.newSystem(look);
 		doc.UpdateInterface();
 		doc.FinalizeAction();
 		Asc.editor.GenerateStyles();

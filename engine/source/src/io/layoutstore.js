@@ -4,6 +4,7 @@ import { disk, ls } from './disk.js'
 import { services } from '../ctx/services.js'
 import { checkRecord, layoutsInFile, RECORD_KIND } from '../doc/mylayout.js'
 import { missingInStyle } from '../doc/layoutstyle.js'
+import { missingInLayout } from '../doc/pagefields.js'
 import { installedPlugins, onPluginsChanged } from '../plugins/store.js'
 import { downloadText, pickFileInput } from './storage.js'
 import { removeShared, syncShared, writeShared } from './templatefolder.js'
@@ -119,13 +120,13 @@ export function exportMyLayout(id) {
 export function importLayoutsText(text) {
   const added = [],
     raw = JSON.parse(String(text).replace(/^\uFEFF/, '')),
-    styles = (Array.isArray(raw?.templates) ? raw.templates : [raw]).map(r => r?.style)
+    given = Array.isArray(raw?.templates) ? raw.templates : [raw]
   for (const [k, rec] of layoutsInFile(text).entries()) {
     let name = rec.name,
       i = 2
     while (nameTaken(name, rec.id)) name = rec.name + ' (' + i++ + ')'
     rec.name = name
-    added.push({ ...saveMyLayout(rec), missing: missingInStyle(styles[k]) })
+    added.push({ ...saveMyLayout(rec), missing: [...missingInStyle(given[k]?.style), ...missingInLayout(given[k]?.layout)] })
   }
   return added
 }

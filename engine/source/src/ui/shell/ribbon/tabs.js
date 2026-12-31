@@ -56,6 +56,7 @@ export const RIBBON = [
         name: 'הדפסה וייצוא',
         items: [
           'print:big',
+          'print_ways:lbl',
           'print_preview:lbl',
           M('בחירת הדפסה', '🖨', ['print_write_pages', 'print_book_pages'], false),
           'print_booklet:lbl',

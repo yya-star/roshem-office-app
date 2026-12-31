@@ -1,10 +1,13 @@
 // המצב הפשוט של יוצר התבניות: בכל נושא מעט שאלות, בציורים ובמילים רגילות. הערכים הם אותם שדות של המצב המלא
+import { forBoth } from '../settings/commentary.js'
 import { el } from '../../../util.js'
 import { PAGE_SIZES, TEMPLATES } from '../../../doc/model.js'
 import { mbPrint, mbLookOn } from '../../../doc/mblook.js'
 import { clearZones } from '../../../doc/headers.js'
 import { MARGINS, PAGE_NUMS, choice, question } from './parts.js'
 import { sideWidth, simpleNotes } from './sections.js'
+import { simpleBody } from './textcard.js'
+import { places } from './places.js'
 import { itemOff } from '../settings/layoutitems.js'
 
 /** שאלה שהתשובה עליה משנה את הטיוטה. off – למה היא לא פועלת עכשיו (ואז היא לא נשאלת) */
@@ -83,7 +86,8 @@ function heads(ctx) {
       'מספר העמוד',
       [
         ['heb', 'באותיות: א, ב, ג'],
-        ['num', 'בספרות: 1, 2, 3']
+        ['num', 'בספרות: 1, 2, 3'],
+        ['daf', 'דף ועמוד: ב. ב: ג.']
       ],
       P.pageNumFmt || 'heb',
       v => (P.pageNumFmt = v)
@@ -94,6 +98,7 @@ function heads(ctx) {
 function text(ctx) {
   const L = ctx.meta.layout
   return [
+    simpleBody(ctx),
     ask(
       ctx,
       'הטקסט',
@@ -218,7 +223,10 @@ function shape(ctx) {
             [6, 'שש']
           ],
           B.crownLines ?? 4,
-          v => (B.crownLines = v),
+          v => {
+            forBoth(L, 'crown')
+            B.crownLines = v
+          },
           itemOff('crownLines', L)
         )
       )
@@ -226,4 +234,4 @@ function shape(ctx) {
   return out
 }
 
-export const SIMPLE = { page, heads, text, notes: simpleNotes, gaps, shape }
+export const SIMPLE = { page, heads, text, place: places, notes: simpleNotes, gaps, shape }

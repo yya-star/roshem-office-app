@@ -1,27 +1,32 @@
 // מנוע השורות: כל פסקה נשברת לשורות פעם אחת, החלוקה לעמודים היא חשבון על גבהים (flow.js), ורק אז מציירים.
 // המנוע עומד בפני עצמו; מה שמשותף לשני המנועים נמסר ב־opts (layout/choose.js)
+import { Fragment } from 'prosemirror-model'
 import { computeNumbering } from '../../editor/plugins.js'
 import { measureCSS, shownCSS } from '../pagecss.js'
 import { MM } from '../../util.js'
 import { NOTE_GAP, PAIR_BELOW, PAIR_GAP } from '../../doc/notelook.js'
+import { groupsOf } from '../../doc/notegroups.js'
 import { collect, make } from './content.js'
 import { rowsOf } from './blocks.js'
 import { Kept } from './kept.js'
 import { Measure } from './measure.js'
 import { Flow } from './flow.js'
 import { Around } from './around.js'
-import { Resume } from './resume.js'
+import { Resume, entry } from './resume.js'
 import { Places } from './places.js'
 import { Stream } from './notes.js'
 import { pitchesOf, samePitches } from './grid.js'
-import { pageFrame, outlinePage, fillPage, band, sideBox, columnsBox } from './draw.js'
+import { pageFrame, outlinePage, fillPage, band, columnsBox } from './draw.js'
+import { aroundModel, gapOf } from './sidemodel.js'
+import { MarginStack } from './marginstack.js'
+import { catchwords } from './catchword.js'
 import { unsupported, notSupported, hasSides } from './support.js'
 import { SideNotes } from './side.js'
+import { PageWindow, startAt } from './window.js'
 import { tocLevel } from '../../doc/outlinelevel.js'
 import { collectIndex } from '../../doc/indexdata.js'
 
 const COL_GAP = 4 * MM // .flow-ncols
-const SIDE_GAP = 3 // מ״מ בין הגוף לפירוש שבצדו, כמו במנוע הקודם
 const SLICE = 30 // אלפיות שנייה בין הפסקות לדפדפן
 const REF_TURNS = 3 // כמה פעמים מעמדים עד שמספרי ההפניות יציבים
 
@@ -32,7 +37,7 @@ document.fonts.addEventListener('loadingdone', () => fontTurn++)
 
 /** @param {import('prosemirror-model').Node} doc @param {any} meta @param {HTMLElement} root
  * @param {any} opts makeSerializer, loadImages, typeset, geometry, pageNumText, pageLabel, writeRefs, finishPage, runningHeads,
- *   runIn, solo, alignCols, colGrid, fullPages, noteGaps, shrink, sides, sideTitles, stale, progress. reuse – מקום לשמור בו בין עימוד לעימוד; lazy – אילו עמודים לצייר מיד */
+ *   runIn, solo, alignCols, colGrid, fullPages, noteGaps, shrink, sides, sideTitles, stale, progress. reuse – מקום לשמור בו בין עימוד לעימוד; lazy – אילו עמודים לצייר מיד; range – רק כמה עמודים מתוך החיבור (window.js) */
 export async function layoutLines(doc, meta, root, opts) {
   const start = performance.now(),
     L = meta.layout,
@@ -65,7 +70,8 @@ export async function layoutLines(doc, meta, root, opts) {
     reuse = opts.reuse || {},
     /** @type {any} */
     kept = reuse.lines?.sig === sig ? reuse.lines : (reuse.lines = new Kept(sig))
-  await loadImages(doc, kept, opts)
+  const range = opts.range ? new PageWindow(opts.range) : null
+  await loadImages(range ? doc.copy(Fragment.from(doc.children.slice(range.from, range.to))) : doc, kept, opts)
 
   const num = computeNumbering(doc, meta),
     blocks = doc.children,
@@ -76,6 +82,7 @@ export async function layoutLines(doc, meta, root, opts) {
     index = has('index_block') ? collectIndex(doc, meta) : []
   const ctx = {
     doc,
+    range,
     meta,
     num,
     sys,
@@ -107,28 +114,38 @@ export async function layoutLines(doc, meta, root, opts) {
       const { items, lanes } = await collect(ctx, kept, pause)
       await measureAll(items, lanes, { ctx, kept, stage, opts, pause })
       measured = performance.now()
-      flow = await paginate(items, lanes, { kept, stage, meta, opts, pause })
+      flow = await paginate(items, lanes, { kept, stage, meta, opts, pause, range })
+      // העמוד המבוקש זוגי במקומו, כדי שיעמוד בצד שלו: עמוד ריק אחד לפני הכול
+      if (range && range.first(flow.log) % 2)
+        flow = await paginate(items, lanes, { kept, stage, meta, opts, pause, range, shift: true })
       places = new Places(
         flow.log.map(e => e.data),
         flow.items,
         lanes
       )
-      places.check()
+      if (!range) places.check()
       const refs = new Set(blocks.flatMap(n => kept.factsOf(n).refs))
       targets = places.find(new Set([...refs, ...toc.map(e => e.id), ...indexTargets(index)]))
       ctx.refs = new Map([...refs].map(to => [to, targets.has(to) ? opts.pageLabel(meta, targets.get(to)) : '?']))
       const stable = [...ctx.refs].every(([to, text]) => kept.refs.get(to) === text)
-      if (stable || turn === REF_TURNS) break
+      if (stable || range || turn === REF_TURNS) break
       kept.refs = ctx.refs
       remember(kept, flow, flow.items, lanes)
     }
     const paged = performance.now()
 
     // עמוד שהתוכן שלו והמקום שלו לא השתנו נשאר כמו שהוא
-    const old = kept.sheets || [],
-      sheets = flow.log.map(({ data }, i) =>
-        old[i]?.data === data ? old[i] : new Sheet(data, i, { meta, opts, g, stage })
-      )
+    const first = range ? range.first(flow.log) : 0,
+      old = kept.sheets || [],
+      catches = catchwords(flow, stage.around),
+      log = range ? flow.log.slice(first, first + range.count) : flow.log,
+      sheets = log.map(({ data }, k) => {
+        const i = first + k
+        const same = old[i]?.data === data && JSON.stringify(old[i].catches) === JSON.stringify(catches[i])
+        return same
+          ? old[i]
+          : new Sheet(data, range ? range.number + k : i, { meta, opts, g, stage, catches: catches[i] })
+      })
     for (const s of sheets) {
       if (!opts.lazy || opts.lazy(s.index) || s.title) s.draw(targets)
       if (s.index % 20 === 19) opts.progress?.(s.index + 1)
@@ -143,8 +160,10 @@ export async function layoutLines(doc, meta, root, opts) {
       targets
     )
     opts.runningHeads(pages, meta)
-    remember(kept, flow, flow.items, flow.lanes)
-    kept.sheets = sheets
+    if (!range) {
+      remember(kept, flow, flow.items, flow.lanes)
+      kept.sheets = sheets
+    }
     const end = performance.now()
     return {
       pages,
@@ -155,7 +174,15 @@ export async function layoutLines(doc, meta, root, opts) {
       ledger: places.ledger,
       style: stage.style,
       stage: stage.el,
-      partial: false,
+      partial: !!range,
+      /** איפה מתחיל עמוד בחיבור, כדי לחזור אליו אחרי שינוי בעימוד */
+      startOf: i => startAt(flow.log, i),
+      window: range && {
+        // הקטע שנמסר נגמר לפני שהעמודים התמלאו
+        short: range.to < doc.childCount && !range.full(flow.log),
+        next: startAt(flow.log, first + range.count),
+        last: flow.done && range.to >= doc.childCount && flow.log.length <= first + range.count
+      },
       engine: 'lines',
       /** מצייר עמוד שעוד לא צויר; true – אם צויר עכשיו */
       draw: i => !!sheets[i]?.draw(),
@@ -197,7 +224,7 @@ function openStage(root, kept, meta, opts) {
     const el = make('div', 'flow-stage'),
       sheet = make('style')
     sheet.textContent = measureCSS(meta, el)
-    kept.stage = { style, sheet, el, g, model, pair: null, around: null }
+    kept.stage = { style, sheet, el, g, model, pairs: null, around: null }
   }
   const { sheet, el, model } = kept.stage
   if (sheet.parentNode !== root || el.parentNode !== root) root.replaceChildren(sheet, el)
@@ -211,7 +238,11 @@ async function measureAll(items, lanes, { ctx, kept, stage, opts, pause }) {
     L = ctx.meta.layout,
     fresh = items.filter(x => !x.brk && !x.ready),
     beside = hasSides(L)
-  if (beside) stage.around ||= aroundModel(model, lanes, g.cw, L, opts)
+  if (beside)
+    stage.around ||= aroundModel(model, lanes, g.cw, L, {
+      ...opts,
+      bodySize: ctx.meta.styles.para.body?.size || 12
+    })
   await readImages([...fresh, ...lanes.flatMap(l => l.notes.filter(b => !b.ready && !l.side))])
   for (const b of new Set(fresh.map(x => x.band))) {
     let at = kept.measures.get(b)
@@ -221,7 +252,7 @@ async function measureAll(items, lanes, { ctx, kept, stage, opts, pause }) {
       at.m.tallRow = g.ch / 2
       if (opts.longBlocks) at.m.pageHeight = g.ch
       at.m.shrink = opts.shrink
-      at.m.tight = beside ? 2 * stage.around.outer : 0
+      at.m.tight = beside ? stage.around.outer[0] + stage.around.outer[1] : 0
       kept.measures.set(b, at)
     }
     model.body.replaceChildren(...(at.box ? [at.box.row] : []))
@@ -233,11 +264,24 @@ async function measureAll(items, lanes, { ctx, kept, stage, opts, pause }) {
     model.body.replaceChildren()
   }
   if (beside) await fitSolid(items, stage, opts, pause)
-  if (L.template === 'mb') stage.pair ||= pairModel(model, lanes, g.cw, L.body, opts)
-  const pair = stage.pair || stage.around?.pair
-  if (pair) pair.tilted = null
+  if (!stage.pairs) {
+    // בגמרא ובשולחן ערוך: במידות של ההמשך הרחב של הפירושים
+    const pairGap = L.body.crownGap == null ? undefined : gapOf(L.body.crownGap, L.body, g.cw) / MM,
+      body = beside ? { ...L.body, pairGap, pairRatio: 0.5 } : L.body
+    stage.pairs = lanes.flatMap((l, at) =>
+      l.pair ? [{ ...pairModel(model, lanes.slice(at, at + 2), g.cw, body, opts), at }] : []
+    )
+  }
+  const pairs = [...stage.pairs, stage.around?.pair].filter(Boolean)
+  for (const pair of pairs) pair.tilted = null
+  const margins = lanes.filter(l => l.section)
+  if (margins.length) {
+    stage.margins ||= new MarginStack(ctx, margins, opts.geometry, model.page)
+    stage.margins.begin(ctx)
+  }
   for (const lane of lanes) {
     if (!lane.notes.length) continue
+    if (lane.section) continue
     if (lane.side) {
       lane.notesAt ||= new SideNotes(ctx, lane, opts.geometry, model.page)
       lane.notesAt.begin(ctx)
@@ -246,7 +290,7 @@ async function measureAll(items, lanes, { ctx, kept, stage, opts, pause }) {
     lane.noteGap = opts.noteGaps ? (L.body.noteGap ?? NOTE_GAP) * MM : 0
     if (!lane.m) {
       // בזוג – הטור הצר, כדי שמילה ארוכה ממנו תיחתך
-      const width = lane.width || (g.cw - (lane.cols - 1) * COL_GAP) / lane.cols,
+      const width = lane.width || (g.cw - (lane.cols - 1) * (lane.gap ?? COL_GAP)) / lane.cols,
         others = [...model.notes.childNodes],
         host = laneModel(model, lane)
       lane.m = new Measure(host, width)
@@ -260,10 +304,12 @@ async function measureAll(items, lanes, { ctx, kept, stage, opts, pause }) {
       pause
     )
     lane.stream = new Stream(lane.notes, lane.m)
-    if (pair?.lanes[lane.index]) {
+    for (const pair of pairs) {
+      const k = lane.index - (pair.at || 0)
+      if (!pair.lanes[k]) continue
       const at = (width, cols) => ({ ...lane, cols, stream: new Stream(lane.notes, lane.m, width) })
-      pair.lanes[lane.index] = {
-        side: beside ? at((g.cw - pair.gap) / 2, 1) : lane,
+      pair.lanes[k] = {
+        side: pair === stage.around?.pair ? at((g.cw - pair.gap) / 2, 1) : lane,
         half: at((g.cw - COL_GAP) / 2, 2),
         wide: at(g.cw, 1)
       }
@@ -271,7 +317,7 @@ async function measureAll(items, lanes, { ctx, kept, stage, opts, pause }) {
   }
 }
 
-async function paginate(items, lanes, { kept, stage, meta, opts, pause }) {
+async function paginate(items, lanes, { kept, stage, meta, opts, pause, range = null, shift = false }) {
   const L = meta.layout,
     // בתבנית הרגילה הרווח שמעל הביאורים מתכווץ מעט כשזה מכניס עוד שורה, כמו במנוע הקודם
     gap = notesGap(L),
@@ -280,9 +326,13 @@ async function paginate(items, lanes, { kept, stage, meta, opts, pause }) {
     // גובה שורה אחר ברשת מזיז את כל העמודים
     last = kept.last && samePitches(pitches, kept.last.pitches) ? kept.last : null
   const conf = {
-    pair: stage.pair,
+    pairs: new Map(stage.pairs.map(p => [p.at, p])),
+    grouped: !!groupsOf(L),
+    between: groupsOf(L) && opts.noteGaps ? (L.body.pairBelow ?? PAIR_BELOW) * MM : stage.pairs[0]?.below || 0,
     around: stage.around,
-    height: stage.g.ch,
+    margins: stage.margins,
+    // שומרי הדף עומדים מתחת לתוכן
+    height: stage.g.ch - (stage.around?.catching.h || 0),
     gap: least,
     longBlocks: opts.longBlocks,
     firstPage: opts.printedParity ? L.page.firstPage || 1 : 1,
@@ -298,7 +348,9 @@ async function paginate(items, lanes, { kept, stage, meta, opts, pause }) {
   }
   const Builder = stage.around ? Around : Flow,
     flow = new Builder(items, lanes, conf, last && new Resume(last, items, lanes))
-  while (!flow.done) {
+  if (shift) flow.log.push({ ...entry(flow), data: { blank: true, body: [], areas: [] } })
+  range?.reset()
+  while (!flow.done && !range?.full(flow.log)) {
     flow.next()
     await pause()
   }
@@ -314,8 +366,8 @@ const notesGap = L => (L.notesGap ?? 3) * MM
 
 /** עמוד בחלונית: המסגרת נבנית מיד, והתוכן – כשצריך אותו */
 class Sheet {
-  constructor(data, index, { meta, opts, g, stage }) {
-    Object.assign(this, { data, index, meta, opts, g, stage, drawn: !!data.blank, targets: null })
+  constructor(data, index, { meta, opts, g, stage, catches }) {
+    Object.assign(this, { data, index, meta, opts, g, stage, catches, drawn: !!data.blank, targets: null })
     this.frame = pageFrame(meta, opts.geometry(meta, index), index, opts.pageNumText(meta, index))
     this.page = this.frame.page
     // דף שער מצויר מיד: הגובה שלו נקבע לפי המידות בשטח המדידה, בלי ההקטנה של החלונית
@@ -333,13 +385,18 @@ class Sheet {
       this.data,
       this.g.ch,
       L.notesShort === 'body' ? notesGap(L) : null,
-      around && { ...around, swap }
+      around && { ...around, swap, catches: this.catches, bodyLook: bodyLook(this.meta) }
     )
     if (targets) this.opts.writeRefs([this.page], this.meta, targets)
     this.opts.finishPage(this.page, this.index, this.stage.el)
     return true
   }
 }
+
+const bodyLook = ({ styles: { para } }) => ({
+  fontFamily: '"' + (para.body?.font || 'Frank Ruhl Libre') + '",serif',
+  fontSize: (para.body?.size || 12) + 'pt'
+})
 
 // מודד את מה שמעל האזור (מפריד, רווח) ומחזיר את הטור הראשון שלו למדידת הביאורים
 function laneModel(model, lane) {
@@ -377,10 +434,16 @@ function pairModel(model, lanes, width, body, opts) {
     below = opts.noteGaps ? (body.pairBelow ?? PAIR_BELOW) * MM : 0
   widths.forEach((w, i) => (lanes[i].width = (width - gap) * w))
   const titles = band([1, 1], 'flow-titles')
-  for (const h of titles.hosts) h.textContent = 'א'
+  titles.hosts.forEach((h, i) => {
+    h.textContent = 'א'
+    Object.assign(h.style, lanes[i].titleLook)
+  })
   model.notes.replaceChildren(titles.row)
   const title = model.notes.getBoundingClientRect().height
-  const tops = {}
+  const head = lanes[0].above || null
+  if (head) model.notes.replaceChildren(head)
+  const headHeight = head ? model.notes.getBoundingClientRect().height : 0,
+    tops = {}
   for (const kind of ['flow-pair', 'flow-wide', 'flow-bottom flow-ncols'])
     tops[kind] = { first: topOf(model, [1], kind), after: topOf(model, [1], kind, null, true) }
   return {
@@ -389,7 +452,10 @@ function pairModel(model, lanes, width, body, opts) {
     gap,
     below,
     titles: lanes.slice(0, 2).map(l => l.title),
+    looks: lanes.slice(0, 2).map(l => l.titleLook || {}),
     title,
+    head,
+    headHeight,
     tops,
     lines: below ? body.pairLines || 0 : 0,
     expand: body.expand !== false,
@@ -398,57 +464,24 @@ function pairModel(model, lanes, width, body, opts) {
   }
 }
 
-// גמרא ושולחן ערוך (around.js): הרוחב של טור הצד ומה שהוא תופס מהשורה, הכתר, וההמשך שמתחת לגוף
-function aroundModel(model, lanes, cw, L, opts) {
-  const { body } = L,
-    gap = SIDE_GAP * MM,
-    width = Math.round(Math.max(40, (cw - 2 * gap) * Math.min(0.42, body.sideWidth || 0.26))),
-    wrap = make('div', 'flow-wrap'),
-    { side, host } = sideBox(true, width, 'א')
-  wrap.append(side)
-  model.body.replaceChildren(wrap)
-  const text = host.getBoundingClientRect().width,
-    title = side.firstElementChild.getBoundingClientRect().height,
-    outer = width + (parseFloat(getComputedStyle(side).marginLeft) || 0)
-  model.body.replaceChildren()
-  const names = lanes.slice(0, 2).map(l => ((l.width = text), (opts.sideTitles && l.title) || '')),
-    titles = band([1, 1], 'flow-titles'),
-    flat = { first: 0, after: 0 }
-  for (const h of titles.hosts) h.textContent = 'א'
-  model.body.replaceChildren(titles.row)
-  const pair = {
-    lanes: [{}, {}],
-    widths: [0.5, 0.5],
-    gap,
-    below: opts.noteGaps ? (body.pairBelow ?? PAIR_BELOW) * MM : 0,
-    titles: ['', ''],
-    title: titles.row.getBoundingClientRect().height,
-    tops: { 'flow-pair': flat, 'flow-wide': flat, 'flow-bottom flow-ncols': flat },
-    expand: true,
-    solo: 'wide',
-    align: opts.alignCols
-  }
-  model.body.replaceChildren()
-  return {
-    width,
-    outer,
-    cw,
-    pair,
-    title,
-    titles: names,
-    named: names.some(Boolean) ? { ...pair, titles: names } : null,
-    crown: L.template === 'gemara' ? Math.max(0, body.crownLines ?? 4) : 0
-  }
-}
-
 // כותרת, קו, תמונה או טבלה נמדדים בכל אחד מהרוחבים: לבד, ליד פירוש אחד ובין שניים.
 // עימוד שהופסק יכול להשאיר בלוק שנמדד (ready) בלי הרוחבים, ולכן בוחרים לפי fits
 async function fitSolid(items, { around, model, g }, opts, pause) {
   const list = items.filter(b => b.solid && !b.flat && !b.float && !b.fits),
     all = list.map(b => [fitOf(b, around.cw)])
-  for (const k of [1, 2]) {
+  // 1 – ליד הפירוש הראשון, 2 – ליד השני, 3 – בין שניהם
+  const [one, two] = around.outer
+  for (const [k, taken] of [
+    [1, one],
+    [2, two],
+    [3, one + two]
+  ]) {
+    if (k === 2 && one === two) {
+      for (const fits of all) fits[2] = fits[1]
+      continue
+    }
     const host = make('div'),
-      width = around.cw - k * around.outer
+      width = around.cw - taken
     host.style.width = width + 'px'
     model.body.replaceChildren(host)
     const copies = list.map(b => {

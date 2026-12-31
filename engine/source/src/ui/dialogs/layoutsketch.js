@@ -2,6 +2,8 @@
 // בספר עברי העמוד האי־זוגי משמאל, והשדרה שלו מימין (layout/engine/measure.js: spineRight = odd).
 import { el } from '../../util.js'
 
+import { groupsOf } from '../../doc/notegroups.js'
+
 const SIDES = new Set(['inner', 'outer', 'right', 'left'])
 // באיזה צד של העמוד המדור, לפי זוגיות העמוד
 function sideOf(pos, odd) {
@@ -31,6 +33,7 @@ export function layoutSketch(L, nameOf, colorOf = () => '') {
   const margins = visible.filter(s => s.position === 'margin')
   const ends = visible.filter(s => s.position === 'end')
   const hidden = visible.filter(s => s.position === 'hidden')
+  const groups = groupsOf(L)
   const pageW = 150
   const page = odd => {
     const sheet = el('div', { class: 'ls-sheet' })
@@ -48,16 +51,21 @@ export function layoutSketch(L, nameOf, colorOf = () => '') {
     const body = zone('ls-body', 'גוף', L.body?.columns || 1, false)
     const right = sides.filter(s => sideOf(s.position, odd) === 'right')
     const left = sides.filter(s => sideOf(s.position, odd) === 'left')
-    const sw = Math.round((L.body?.sideWidth || 0.26) * 100) + '%'
     const sideZone = s => {
       const z = zone('ls-side', nameOf(s), 1, false, colorOf(s))
-      z.style.flex = '0 0 ' + sw
+      z.style.flex = '0 0 ' + Math.round((s.sideW || L.body?.sideWidth || 0.26) * 100) + '%'
       return z
     }
     // הסדר בשורה: ימין ← שמאל (הקופסה בכיוון ltr, ולכן מוסיפים משמאל לימין)
     top.append(...left.map(sideZone), body, ...right.map(sideZone))
     sheet.append(top)
-    for (const s of bottoms) sheet.append(zone('ls-bottom', nameOf(s), s.columns || 1, s.colRule, colorOf(s)))
+    for (const [s, other] of groups || bottoms.map(s => [s])) {
+      if (!other) sheet.append(zone('ls-bottom', nameOf(s), s.columns || 1, s.colRule, colorOf(s)))
+      else
+        sheet.append(
+          el('div', { class: 'ls-pair' }, ...[s, other].map(x => zone('ls-bottom', nameOf(x), 1, false, colorOf(x))))
+        )
+    }
     if (P.pageNum && P.pageNum !== 'none') {
       const pos = String(P.pageNum)
       const n = el('div', { class: 'ls-num' }, odd ? 'א' : 'ב')
@@ -74,10 +82,15 @@ export function layoutSketch(L, nameOf, colorOf = () => '') {
       else sheet.append(n)
     }
     if (margins.length) {
-      const m = el('div', { class: 'ls-margin' }, el('i'))
-      m.style[odd ? 'left' : 'right'] = '1.5%'
-      m.title = margins.map(nameOf).join(', ')
-      sheet.append(m)
+      // מדור שנקבע לו שול עומד שם, והשאר בשול החיצוני
+      for (const where of ['right', 'left']) {
+        const here = margins.filter(s => sideOf(s.marginSide || 'outer', odd) === where)
+        if (!here.length) continue
+        const m = el('div', { class: 'ls-margin' }, el('i'))
+        m.style[where] = '1.5%'
+        m.title = here.map(nameOf).join(', ')
+        sheet.append(m)
+      }
     }
     return el(
       'div',

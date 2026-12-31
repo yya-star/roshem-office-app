@@ -486,6 +486,10 @@ def(
   () => import('../ui/pages/printready.js').then(m => m.printReadyWizard()),
   { icon: '🧭', desc: 'בוחרים למה מדפיסים, רושם בודק ומכין' }
 )
+def('print_ways', 'דרכים להדפסה…', 'קובץ', () => import('../ui/pages/printways.js').then(m => m.printWays()), {
+  icon: '🖨⋯',
+  desc: 'כשההדפסה הרגילה לא עובדת: הדפדפן, PDF, תצוגה מקדימה או Word'
+})
 def('print_booklet', 'הדפסת חוברת…', 'קובץ', () => import('../ui/pages/booklet.js').then(m => m.bookletDialog()), {
   icon: '📖',
   desc: 'שני עמודים על כל צד של דף לרוחב, בסדר לקיפול ולהידוק באמצע'

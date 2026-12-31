@@ -1,7 +1,8 @@
 // הגדרות חיבור: מערכות הערות, סגנונות, עימוד ותבניות
 import { clone } from '../util.js'
 import { FOOT_NEW } from './hfedges.js'
-import { leaveLook } from './looks.js'
+import { enterLook, leaveLook } from './looks.js'
+import { PRINTED_PAGES } from './readypages.js'
 import { mbLayoutLook, mbStyles, startMbLook } from './mblook.js'
 
 export const FORMAT_VERSION = 1
@@ -374,22 +375,27 @@ export const TORANI_TEMPLATES = new Set(['mb', 'sa', 'gemara'])
 
 // תבניות מוכנות שבנויות על תבנית קיימת: אותו מנוע, הגדרות אחרות. נרשמות ב־layout.preset
 export const READY_TEMPLATES = {
-  classic: { name: 'ספר קלאסי', desc: 'גוף רציף, והביאורים בתחתית העמוד בשני טורים', base: 'regular' }
+  classic: { name: 'ספר קלאסי', desc: 'גוף רציף, והביאורים בתחתית העמוד בשני טורים', base: 'regular' },
+  ...PRINTED_PAGES
 }
 /** התבניות הקבועות לרשימות הבחירה: [מפתח, { name, desc }] */
 export const templateList = () => [
   ['parallel', TEMPLATES.parallel],
   ['regular', TEMPLATES.regular],
-  ...Object.entries(READY_TEMPLATES),
-  ...['mb', 'sa', 'gemara'].map(k => [k, TEMPLATES[k]])
+  ['classic', READY_TEMPLATES.classic],
+  ...['mb', 'sa', 'gemara'].map(k => [k, TEMPLATES[k]]),
+  ...Object.entries(PRINTED_PAGES)
 ]
 /** פריסה חדשה של תבנית קבועה או מוכנה @param {string} key @param {any[]} systems */
 export function readyLayout(key, systems) {
   const base = Object.hasOwn(READY_TEMPLATES, key) ? READY_TEMPLATES[key].base : key
   const L = templateLayout(base, systems)
   if (base !== key) {
-    setBottomColumns({ layout: L }, 2, true)
     L.preset = key
+    if (PRINTED_PAGES[key]) {
+      PRINTED_PAGES[key].layout(L)
+      L.ready = {}
+    } else setBottomColumns({ layout: L }, 2, true)
   }
   return L
 }
@@ -556,7 +562,8 @@ export const BOOK_PRESETS = [
   { id: 'classic', name: 'ספר קלאסי', desc: 'גוף רציף, והביאורים בתחתית העמוד בשני טורים – כמו ברוב ספרי הקודש' },
   { id: 'mb', name: 'משנה ברורה', desc: 'סעיף למעלה ומדורים בשני טורים מתחתיו' },
   { id: 'sa', name: 'שולחן ערוך', desc: 'פירושים בשני הצדדים ומדורים בתחתית' },
-  { id: 'gemara', name: 'דף גמרא', desc: 'גוף באמצע, פירוש פנימי וחיצוני' }
+  { id: 'gemara', name: 'דף גמרא', desc: 'גוף באמצע, פירוש פנימי וחיצוני' },
+  ...Object.entries(PRINTED_PAGES).map(([id, { name, desc }]) => ({ id, name, desc }))
 ]
 /** @param {any} meta @param {string} id @param {any} [doc] התוכן, כשהחיבור כבר פתוח */
 export function applyBookPreset(meta, id, doc = null) {
@@ -591,13 +598,17 @@ export function renameSystem(meta, sysId, name) {
   s.nameSet = true
   for (const L of [meta.layout, ...Object.values(meta.layouts || {})])
     for (const sec of L?.sections || [])
-      if (sec.systems?.includes(sysId) && (sec.systems.length === 1 || sec.title === old)) sec.title = name
+      if (sec.systems?.includes(sysId) && (sec.systems.length === 1 || sec.title === old)) {
+        sec.title = name
+        delete sec.titleSet
+      }
 }
-function namedTitles(meta) {
+/** השם שהמשתמש נתן לסוג ההערות קודם לשם שבתבנית, חוץ משם שהוקלד בתבנית עצמה (titleSet) @param {any} meta */
+export function namedTitles(meta) {
   for (const sec of meta.layout.sections)
     if (sec.systems?.length === 1) {
       const s = meta.systems.find(x => x.id === sec.systems[0])
-      if (s?.nameSet) sec.title = s.name
+      if (s?.nameSet && !sec.titleSet) sec.title = s.name
     }
 }
 
@@ -609,12 +620,26 @@ export function switchTemplate(meta, tpl) {
   meta.layouts = meta.layouts || {}
   leaveLook(meta)
   meta.layouts[layoutKey(meta.layout)] = clone(meta.layout)
-  const prevPage = meta.layout.page,
+  // מתבנית שקובעת את הדף והריווח חוזרים לדף ולריווח שהיו לפניה
+  const from = meta.layout.ready?.from,
+    prevPage = from?.page || meta.layout.page,
     prevGap = meta.layout.body?.colGap,
     prevCols = meta.layout.body?.columns || 1,
     prevRule = meta.layout.body?.colRule
-  const prevLh = (meta.layout.sections.find(s => s.position !== 'hidden') || {}).lh
-  meta.layout = meta.layouts[tpl] ? clone(meta.layouts[tpl]) : readyLayout(tpl, meta.systems)
+  const prevLh = from ? from.lh : (meta.layout.sections.find(s => s.position !== 'hidden') || {}).lh
+  const kept = meta.layouts[tpl],
+    printed = PRINTED_PAGES[tpl]
+  meta.layout = kept ? clone(kept) : readyLayout(tpl, meta.systems)
+  // הדף, הריווח והגודל הם חלק מהתבנית, ולא של החיבור
+  if (printed) {
+    if (kept) printed.renew?.(meta.layout)
+    if (!kept) namedTitles(meta)
+    ensureSystemsAssigned(meta)
+    const { size, w, h, headerEdge, footerEdge } = prevPage
+    meta.layout.ready.from = { page: { size, w, h, headerEdge, footerEdge }, lh: prevLh }
+    enterLook(meta, kept?.ready.look?.set || printed.look)
+    return false
+  }
   if (!meta.layouts[tpl]) {
     const { size, w, h, headerEdge, footerEdge } = prevPage
     meta.layout.page = { ...meta.layout.page, size, w, h }

@@ -12,9 +12,11 @@ import { createJoin } from '../features/join-files/window/join.js'
 import { createTyped } from '../features/typed-notes/window/typed.js'
 import { createDesk } from '../features/notes-desk/window/desk.js'
 import { createFolder } from '../features/folder-search/window/folder.js'
+import { createStyled } from '../features/style-notes/window/styled.js'
 import { createSplit } from '../features/split-notes/window/split.js'
 import { cards, prepare, PRESETS } from '../features/new-book/window/presets.js'
 import { builder } from '../shared/dom.js'
+import { findNames, knownNames } from '../shared/fontpicker.js'
 import { createHeader } from '../features/page-edit/window/header.js'
 import { addSwitch } from '../features/view-switch/window/viewswitch.js'
 
@@ -54,6 +56,8 @@ const kept = (() => {
   }
 })()
 const keep = change => setPref('roshem-window', JSON.stringify(Object.assign(kept, change)))
+// לבד, ולא עם מידות החלון: חלון שני שזוכר ערך ישן היה מחזיר אותו
+let autosaves = pref('roshem-autosave') ? pref('roshem-autosave') === '1' : !!kept.autosave
 
 const fail = message => {
   $('wait').hidden = true
@@ -115,7 +119,9 @@ $('presets').append(...cards(builder(document), create))
 
 async function start() {
   $('start').hidden = false
-  const { files, drafts } = await (await fetch('/api/recent')).json()
+  const { files, drafts, lost } = await (await fetch('/api/recent')).json()
+  // החלון נטען מחדש באמצע עבודה
+  if (lost) return location.replace('/?doc=' + lost)
   const day = t => new Date(t).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })
   const row = (name, more, on) => {
     const li = document.createElement('li'),
@@ -200,16 +206,18 @@ function ready() {
   pane = addPane(frame, PANE + '/pane/index.html', { width: kept.width, resized: () => api.Resize(), keep: width => keep({ width }), mode: setMode })
   header = createHeader({ api, editor, mode: () => mode, setMode, toast })
   const split = createSplit({ editor, systems: () => systems, label, toast, back: toEditor })
+  const styled = createStyled({ editor, systems: () => systems, label, toast, back: toEditor })
   copies = createCopies({ doc: () => doc, bin: () => api.roshem_getFile(), toPane, toast })
   window.RoshemHost.copy = copies.make
   const join = createJoin({ doc: () => doc, editor, pane: PANE, toast, back: toEditor })
   window.RoshemHost.join = join.add
   const desk = createDesk({ editor, systems: () => systems, label, toast, back: toEditor, go: at => editor.place(at) })
   const folder = createFolder({ doc: () => doc, editor, toast, back: toEditor })
-  tab = addTab(frame, { folder: folder.open, desk: desk.open, autosave: () => !!kept.autosave, setAutosave: on => {
-    keep({ autosave: on })
+  tab = addTab(frame, { folder: folder.open, desk: desk.open, autosave: () => autosaves, setAutosave: on => {
+    autosaves = on
+    setPref('roshem-autosave', on ? '1' : '0')
     toast(!on ? 'המסמך יישמר לקובץ רק כששומרים' : doc.saved ? 'המסמך יישמר לקובץ לבד, כל כמה דקות' : 'המסמך יישמר לקובץ לבד, אחרי השמירה הראשונה')
-  }, join: join.pick, typed: createTyped({ editor, systems: () => systems, label, toast, back: toEditor }).open, presets: PRESETS, copy: copies.save, split: split.open, create, open: pick, saveAs: () => save(true), mode: setMode, roshem, template: value => toPane({ type: 'template', value }), design, print: () => print('print'), booklet: () => print('booklet'), addSystem, editSystem, addNote, moveNote, moveMark, ...tools })
+  }, join: join.pick, typed: createTyped({ editor, systems: () => systems, label, toast, back: toEditor }).open, presets: PRESETS, copy: copies.save, split: split.open, styled: styled.open, create, open: pick, saveAs: () => save(true), mode: setMode, roshem, template: value => toPane({ type: 'template', value }), design, print: () => print('print'), booklet: () => print('booklet'), addSystem, editSystem, addNote, moveNote, moveMark, ...tools })
   viewSwitch = addSwitch(frame, { office: () => setMode('write'), roshem, mode: setMode, notes: () => openNotes(!kept.notes) })
   openNotes(!!kept.notes)
   extras = addExtras(frame, { ...about, editor, fonts, systems: () => systems, label, issues: () => (mode === 'write' ? [] : issues), toPane, toast, back: toEditor, fit, loose, side: () => toggle('side'), view: () => toggle('view'), design })
@@ -219,9 +227,16 @@ function ready() {
   if (imported?.settings && !editor.settings()) editor.setSettings(imported.settings, true)
   if (imported?.message) toast(imported.message)
   // המערכות מגיעות עם הקריאה הראשונה של המסמך
-  else setTimeout(() => split.hint() && toast(split.hint()), 1500)
+  else
+    setTimeout(() => {
+      const hint = split.hint() || styled.hint()
+      if (hint) toast(hint)
+    }, 1500)
   toPane({ type: 'settings', text: editor.settings(), title: doc.name.replace(/\.\w+$/, '') })
   toPane({ type: 'fonts', list: fonts })
+  const names = knownNames(fonts)
+  if (names !== null) toPane({ type: 'names', css: names })
+  else setTimeout(async () => toPane({ type: 'names', css: await findNames(window, fonts) }), 2000)
   editor.listen(changed)
   templates()
   // תבנית שנשמרה בינתיים בתוכנה אחרת של רושם
@@ -250,11 +265,11 @@ function ready() {
   api.asc_registerCallback('asc_onZoomChange', (percent, type) => toPane({ type: 'zoom', percent, zoom: type }))
   if (doc.recovered) toast('המסמך שוחזר מגיבוי. כדאי לשמור אותו')
   const autosave = createAutosave({
-    on: () => !!kept.autosave,
+    on: () => autosaves,
     saved: () => doc.saved,
     modified: () => api.roshem_isModified(),
     edits: () => editor.edits(),
-    busy: () => !!saving || !!document.querySelector('dialog[open]'),
+    busy: () => outside || !!saving || !!document.querySelector('dialog[open]'),
     save: () => save(false, true)
   })
   setInterval(() => autosave.tick() || backup(), 10000)
@@ -465,18 +480,43 @@ function keys(e) {
 }
 addEventListener('keydown', keys, true)
 
-let saving = null
+let saving = null,
+  outside = false // תוכנה אחרת שינתה את הקובץ, והמשתמש עוד לא החליט: השמירה האוטומטית ממתינה
+async function askOutside() {
+  const box = $('outside')
+  box.querySelector('h2').textContent = `"${doc.name}" השתנה בתוכנה אחרת`
+  box.returnValue = ''
+  box.showModal()
+  await new Promise(done => box.addEventListener('close', done, { once: true }))
+  return box.returnValue
+}
+let running = { as: false, quiet: false } // איזו שמירה רצה עכשיו
 /** @param {boolean} [as] בשם אחר @param {boolean} [quiet] בלי הודעה, כשהתוכנה שומרת לבד */
 async function save(as = false, quiet = false) {
-  if (saving) return saving
+  // שמירה שהתוכנה התחילה לבד לא באה במקום שמירה שביקשו, ובוודאי לא במקום שמירה בשם אחר
+  while (saving) {
+    if (quiet || !(running.quiet || (as && !running.as))) return saving
+    await saving
+  }
+  running = { as, quiet }
   return (saving = (async () => {
     try {
-      const edits = editor.edits(),
-        r = await fetch(`/api/doc/${doc.id}/save${as ? '?as' : ''}`, { method: 'POST', body: api.roshem_getFile() })
+      const send = how => fetch(`/api/doc/${doc.id}/save${how && '?' + how}`, { method: 'POST', body: api.roshem_getFile() })
+      let edits = editor.edits(),
+        r = await send(as ? 'as' : '')
+      if (r.status === 409) {
+        outside = true
+        if (quiet) return toast('הקובץ השתנה בתוכנה אחרת, ולכן לא נשמר לבד. בשמירה תישאל מה לעשות')
+        const how = await askOutside()
+        if (!how) return
+        edits = editor.edits()
+        r = await send(how)
+      }
       if (!r.ok) throw new Error(await r.text())
       if (r.status === 204) return
       doc.name = (await r.json()).name
       doc.saved = true
+      outside = false
       // מה שהוקלד בזמן השמירה לא נמצא בקובץ, ולכן המסמך נשאר מסומן כלא שמור
       if (editor.edits() === edits) api.roshem_saved()
       backedUp = edits

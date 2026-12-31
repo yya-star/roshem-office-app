@@ -115,7 +115,11 @@ export async function measure(doc, meta, measureRoot) {
     if (lab.textContent) e.append(lab, ' ')
     const frag = ser.serializeFragment(node.content)
     if (sec.lead && sec.lead !== 'none') {
-      const r = leadRange(node, sec.lead === 'words' ? sec.leadN || 2 : 0, sec.lead === 'until' ? '.' : null)
+      const r = leadRange(
+        node,
+        sec.lead === 'words' ? sec.leadN || 2 : 0,
+        sec.lead === 'until' ? sec.leadTo || '.' : null
+      )
       if (r && r.to > 0) {
         const lead = document.createElement('span')
         lead.className = 'nlead'

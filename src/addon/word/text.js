@@ -32,7 +32,8 @@
 
 	const lookOf = (run, text) => {
 		const pr = run.Get_CompiledPr(false),
-			cs = HEBREW.test(text);
+			// בקטע מימין לשמאל גם מספרים וסימני פיסוק נכתבים בגופן של העברית
+			cs = HEBREW.test(text) || !!(pr.RTL || pr.CS);
 		return {
 			'b': !!(cs ? pr.BoldCS : pr.Bold),
 			'i': !!(cs ? pr.ItalicCS : pr.Italic),
@@ -40,7 +41,8 @@
 			'f': (cs ? pr.RFonts.CS : pr.RFonts.Ascii)?.Name || '',
 			'z': (cs ? pr.FontSizeCS : pr.FontSize) || 0,
 			'k': pr.Color && !pr.Color.Auto ? hex(pr.Color) : '',
-			'c': run.Get_RStyle() || ''
+			'c': run.Get_RStyle() || '',
+			'v': pr.VertAlign === AscCommon.vertalign_SuperScript ? 'sup' : ''
 		};
 	};
 
@@ -121,6 +123,40 @@
 			if (item instanceof Paragraph) readParagraph(item);
 			else for (const p of item.GetAllParagraphs()) readParagraph(p);
 		return out;
+	};
+
+	/** התמונות שבגוף ובהערות: המקום, הרוחב במילימטרים, הקובץ, והחלק ממנו שמוצג לרוחב */
+	api['pictures'] = () => {
+		const doc = logic(),
+			out = [];
+		const read = (p, id, inNote, shift) => {
+			let unit = 0;
+			eachItem(p, item => {
+				const n = item.Type === para_End ? 0 : unitsOf(item, inNote),
+					shape = item.Type === para_Drawing && item.GraphicObj,
+					fill = shape && shape.getObjectType() === AscDFH.historyitem_type_ImageShape && shape.blipFill;
+				if (fill?.RasterImageId)
+					out.push({ 'id': id, 'unit': shift + unit, 'mm': item.Extent.W, 'src': AscCommon.getFullImageSrc2(fill.RasterImageId), 'part': fill.srcRect ? (fill.srcRect.r - fill.srcRect.l) / 100 : 1 });
+				unit += n;
+			});
+			return unit;
+		};
+		for (const { 'id': id, 'sys': sys } of api['texts'](false)) {
+			const at = AscCommon.g_oTableId.Get_ById(id);
+			if (!sys) {
+				read(at, id, false, 0);
+				continue;
+			}
+			let sum = -(api.skips.get(id) || 0);
+			at.GetAllParagraphs().forEach((p, i) => (sum += (i ? 1 : 0) + read(p, id, true, sum + (i ? 1 : 0))));
+		}
+		return out;
+	};
+
+	/** הסגנון של כותרת ברמה הזו, ו־0 – של טקסט רגיל */
+	api['headStyle'] = level => {
+		const styles = logic().GetStyles();
+		return level ? styles.Get_Default_Heading(level - 1) : styles.Get_Default_Paragraph();
 	};
 
 	/** הסגנונות שאפשר לבחור: אלה שבשימוש, ואלה שמוצגים ברשימת הסגנונות */
@@ -240,7 +276,43 @@
 		return true;
 	};
 
+	/** פסקאות שלמות, מ־first ועד last באותו תוכן, יורדות בלי להשאיר שורה ריקה */
+	const drop = (first, last) => {
+		const [a, b] = [first, last].map(id => AscCommon.g_oTableId.Get_ById(id)),
+			box = a.GetParent(),
+			from = a.GetIndex(),
+			before = box.GetElement(from - 1);
+		let to = b.GetIndex();
+		// מסמך ותא נגמרים תמיד בפסקה
+		if (to === box.GetElementsCount() - 1 && !(before instanceof Paragraph)) {
+			put(b, 0, Infinity, false, '');
+			to--;
+		}
+		const remove = (i, z) => z >= i && box.RemoveFromContent(i, z - i + 1, true);
+		// מעבר מקטע שעמד בתוך הפירוש נשאר בסוף הטקסט שלו. כשיש כמה, הראשון הוא של המקטע שהטקסט בתוכו
+		let at = from;
+		while (at <= to && !box.GetElement(at).Get_SectionPr?.()) at++;
+		if (at <= to && !(before instanceof Paragraph)) {
+			// אחרי טבלה אין פסקה שתישא אותו
+			put(box.GetElement(at), 0, Infinity, false, '');
+			remove(at + 1, to);
+			remove(from, at - 1);
+			return true;
+		}
+		if (at <= to && !before.Get_SectionPr()) {
+			const p = box.GetElement(at),
+				section = p.Get_SectionPr();
+			p.Set_SectionPr(undefined, true);
+			before.Set_SectionPr(section, true);
+			// המקטע האחרון נשאר ריק, ובלי זה היה פותח עמוד
+			if (box === logic() && to === box.GetElementsCount() - 1) box.SectPr.Set_Type(Asc.c_oAscSectionBreakType.Continuous);
+		}
+		remove(from, to);
+		return true;
+	};
+
 	const one = e => {
+		if (e['drop']) return drop(e['id'], e['last']);
 		const doc = logic(),
 			start = { 'id': e['id'], 'unit': e['from'] },
 			end = { 'id': e['last'] || e['id'], 'unit': e['to'] };
@@ -259,7 +331,12 @@
 			if (simple && !text.includes(PARAGRAPH) && !doc.IsTrackRevisions()) put(a.p, a.unit, b.unit, a.inNote, text);
 			else type(placeOf(start), placeOf(end), text);
 		}
-		if (e['para']) for (const p of new Set([a.p, simple ? a.p : b.p])) p.Style_Add(e['para']);
+		if (e['para'])
+			for (const p of new Set([a.p, simple ? a.p : b.p])) {
+				p.Style_Add(e['para']);
+				// רמה שנקבעה לפסקה עצמה הייתה גוברת על הסגנון
+				if (p.Pr.OutlineLvl !== undefined) p.SetOutlineLvl(undefined);
+			}
 		if (e['look']) {
 			const to = text === undefined || text === null ? end : { 'id': e['id'], 'unit': e['from'] + text.length };
 			if (!text?.includes(PARAGRAPH) && select(placeOf(start), placeOf(to))) doc.AddToParagraph(applied(e['look']), false);
@@ -273,8 +350,15 @@
 		if (!stand(locate(a.p, a.unit, false))) return false;
 		const note = api.makeNote(e['note']);
 		if (!note) return false;
-		const p = note.GetFirstParagraph();
+		const first = note.GetFirstParagraph();
+		let p = first;
 		for (const { 't': text, 'l': look } of e['parts']) {
+			if (text === PARAGRAPH) {
+				p = new AscWord.Paragraph(note, false);
+				p.SetPr(first.Pr.Copy());
+				note.AddToContent(note.Content.length, p);
+				continue;
+			}
 			const run = new ParaRun(p, false);
 			run.AddText(text);
 			p.AddToContent(p.Content.length - 1, run);
@@ -286,26 +370,39 @@
 	/**
 	 * כמה שינויים כפעולה אחת, ש־Ctrl+Z מבטל כולה. לפי סדר החיבור: הם מבוצעים מהסוף להתחלה, וכך המקומות נשארים נכונים
 	 * @param {any[]} edits id, from, to, ומהם: text – הטקסט החדש, look – עיצוב, para – סגנון לפסקה, note – למערכת הערות, parts – קטעים מעוצבים.
-	 *   last – הפסקה שבה נמצא to, כשהיא אחרת
+	 *   last – הפסקה שבה נמצא to, כשהיא אחרת; drop – הפסקאות שמ־id ועד last יורדות
+	 * @param {any[]} [fresh] מערכות חדשות להערות, כמו ב־addSystem. note שהוא מספר – המקום ברשימה הזו
 	 * @returns {number} כמה בוצעו
 	 */
-	api['change'] = edits => {
+	api['change'] = (edits, fresh) => {
 		const doc = logic();
 		if (!edits.length || !doc.CanEdit()) return 0;
 		const back = api['cursor']()?.['head'];
 		let done = 0;
 		doc.StartAction(AscDFH.historydescription_Document_ReplaceAll);
 		try {
-			for (let i = edits.length; i--; ) if (one(edits[i])) done++;
+			const made = (fresh || []).map(api.newSystem);
+			for (let i = edits.length; i--; ) if (one(typeof edits[i]['note'] === 'number' ? { ...edits[i], 'note': made[edits[i]['note']] } : edits[i])) done++;
 			doc.RemoveSelection();
 		} finally {
 			doc.Recalculate();
 			doc.FinalizeAction();
 		}
+		if (fresh?.length) Asc.editor.GenerateStyles();
 		if (back) api['place'](back);
 		doc.UpdateInterface();
 		return done;
 	};
+
+	/** גופן שאין בחיבור עוד לא נטען, ובלי זה הטקסט נמדד ומצויר בגופן אחר. נקרא לפני change. גופן שלא מגיע לא עוצר את השינוי @param {string[]} names */
+	api['loadFonts'] = names =>
+		new Promise(done => {
+			setTimeout(done, 4000);
+			AscCommon.g_font_loader.LoadFonts(names.filter(Boolean), done);
+		});
+
+	/** במעקב שינויים מה שנמחק נשאר במסמך, ולכן אי אפשר להעביר טקסט ממקום למקום */
+	api['tracking'] = () => logic().IsTrackRevisions();
 
 	/** הטקסט המסומן, אם הוא בתוך פסקה אחת */
 	api['picked'] = () => {

@@ -29,6 +29,7 @@ import { mbLayoutLook, mbLookOn, mbPrint, mbStyles } from '../../../doc/mblook.j
 import { docState } from '../../../ctx/doc.js'
 import { chk, num, row, sel } from '../controls.js'
 import { LAYOUT_ITEMS } from './layoutitems.js'
+import { commentaryRows, forBoth } from './commentary.js'
 import { hfEdges } from '../../../doc/hfedges.js'
 import { myLayoutCards } from '../mylayouts.js'
 import { bookAlignDefault, bookAlignOn } from '../../pages/bookalign.js'
@@ -68,6 +69,21 @@ export function enginePicker(changed, redraw) {
 
 // הנושא והתבניות של כל שורה רשומים בקטלוג (layoutitems.js), שגם יוצר התבניות קורא ממנו
 const at = (id, ...nodes) => ({ id, topic: LAYOUT_ITEMS[id].topic, only: LAYOUT_ITEMS[id].only || null, nodes })
+
+function dafInput(P, changed) {
+  const i = num(
+    P.firstDaf || 2,
+    v => {
+      P.firstDaf = Math.max(2, Math.min(400, Math.round(v || 2)))
+      changed()
+    },
+    1,
+    2,
+    400
+  )
+  i.setAttribute('aria-label', 'הדף של העמוד הראשון')
+  return i
+}
 
 // פריסת הטקסט לגובה העמוד. היחס שייך רק ל"לשני הצדדים"
 function verticalRows(B, changed, redraw) {
@@ -235,6 +251,7 @@ export function layoutRows({ meta, changed, draft = false }, redraw) {
         num(
           L.body.crownLines ?? 4,
           v => {
+            forBoth(L, 'crown')
             L.body.crownLines = Math.max(0, Math.min(10, Math.round(v || 0)))
             changed()
           },
@@ -244,6 +261,7 @@ export function layoutRows({ meta, changed, draft = false }, redraw) {
         )
       )
     ),
+    ...Object.entries(commentaryRows(L, changed, redraw)).map(([id, nodes]) => at(id, ...nodes)),
     at(
       'notesPlace',
       ...row(
@@ -400,7 +418,7 @@ export function layoutRows({ meta, changed, draft = false }, redraw) {
             ...row(
               'יישור טורי הגוף',
               chk(
-                L.body.alignCols ?? bookAlignDefault(meta),
+                L.body.alignCols ?? bookAlignDefault,
                 v => {
                   L.body.alignCols = v
                   changed()
@@ -572,12 +590,14 @@ export function layoutRows({ meta, changed, draft = false }, redraw) {
           sel(
             [
               ['heb', 'אותיות'],
-              ['num', 'ספרות']
+              ['num', 'ספרות'],
+              ['daf', 'דף ועמוד (ב. ב:)']
             ],
             P.pageNumFmt,
             v => {
               P.pageNumFmt = v
               changed()
+              redraw?.()
             }
           ),
           el(
@@ -593,7 +613,15 @@ export function layoutRows({ meta, changed, draft = false }, redraw) {
               1,
               1
             )
-          )
+          ),
+          P.pageNumFmt === 'daf'
+            ? el(
+                'span',
+                { style: { whiteSpace: 'nowrap' } },
+                el('span', { class: 'hint', style: { margin: '0 4px' } }, 'עמוד 1 הוא דף:'),
+                dafInput(P, changed)
+              )
+            : null
         )
       )
     ),
@@ -672,6 +700,7 @@ export function layoutRows({ meta, changed, draft = false }, redraw) {
         num(
           L.body.sideWidth,
           v => {
+            forBoth(L, 'sideW')
             L.body.sideWidth = v || 0.26
             changed()
           },
@@ -887,7 +916,11 @@ export function tLayout(c, redraw, ctx) {
             if (ux && !e.detail) document.querySelector('.dlg.settings [data-template="' + k + '"]')?.focus()
           }
         },
-        el('div', { class: 'tp-ic' }, { regular: '▭', classic: '◫', mb: '▤', sa: '▥', gemara: '▦' }[k]),
+        el(
+          'div',
+          { class: 'tp-ic' },
+          { regular: '▭', classic: '◫', mb: '▤', sa: '▥', gemara: '▦', nehardea: '▦', friedman: '▥' }[k]
+        ),
         el('div', {}, t.name),
         el('div', { class: 'tp-d' }, t.desc)
       )

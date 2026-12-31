@@ -137,7 +137,8 @@ export function createTools(on) {
         body,
         count
       ],
-      main('ביצוע', () => {
+      main('ביצוע', async () => {
+        await editor.loadFonts([o.f])
         done(editor.change(edits().edits), 'שינויים')
         tell()
       })
@@ -163,8 +164,9 @@ export function createTools(on) {
         row('כמה', select(el, [['1', 'מילה אחת'], ['2', 'שתי מילים'], ['3', 'שלוש מילים'], ['4', 'ארבע מילים'], ['until', 'עד הנקודה או הנקודתיים']], o.choice, v => (o.choice = v))),
         ...look(o)
       ],
-      main('עיצוב', () => {
+      main('עיצוב', async () => {
         keep('lead', o)
+        await editor.loadFonts([o.f])
         done(editor.change(leadEdits(on.texts(true), of, o.choice, lookOf(o))), 'פסקאות')
       })
     )

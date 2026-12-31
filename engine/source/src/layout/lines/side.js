@@ -5,6 +5,9 @@ import { Measure } from './measure.js'
 import { sideConf, sideIsLeft } from '../../doc/notelook.js'
 import { MM } from '../../util.js'
 
+// פיקסלים: בשוליים גם שורה של מילה אחת עדיפה על ויתור על המקום שנבחר
+export const MARGIN_LEAST = 12
+
 const FIT = 0.05
 
 /** השוליים של עמוד: הצד, הרוחב והעיצוב – עמוד זוגי יכול להיות שונה מאי־זוגי */
@@ -41,7 +44,14 @@ export class SideNotes {
     if (!this.kinds.has(key)) {
       const { row, host } = marginBox({ left, width, top: g.top })
       this.stage.append(row)
-      this.kinds.set(key, { left, width, top: g.top, m: new Measure(host, width), blocks: new WeakMap(), stream: null })
+      this.kinds.set(key, {
+        left,
+        width,
+        top: g.top,
+        m: Object.assign(new Measure(host, width), { least: MARGIN_LEAST }),
+        blocks: new WeakMap(),
+        stream: null
+      })
     }
     const kind = this.kinds.get(key)
     if (!kind.stream) {
@@ -73,8 +83,9 @@ export class SideNotes {
     let { n, l } = at
     while (n < need) {
       const area = areaOf(this.lane.notes[n]),
-        { stream } = area,
-        total = totals.get(area) || 0,
+        { stream } = area
+      if (n === at.n && l) l = resumeAt(stream, at)
+      const total = totals.get(area) || 0,
         lines = [],
         b = stream.notes[n],
         note = n
@@ -110,8 +121,28 @@ export class SideNotes {
       let low = Math.max(height, total)
       for (const g of own.reverse()) low = g.y = Math.min(g.y, low - g.h)
     }
-    return { groups, end: { n, l } }
+    return { groups, end: { n, l, c: groups.length ? cutOf(groups.at(-1).block, l) : at.c } }
   }
+}
+
+/** המקום בתווים של ביאור שנחתך: בשוליים ברוחב אחר מילה ארוכה מתחלקת אחרת, ומספר הקטע משתנה */
+export const cutOf = (b, l) => (l ? b.seg?.[l]?.from : undefined)
+/** הקטע שממנו ממשיך ביאור שנחתך בעמוד קודם, ברוחב של העמוד הזה. מילה שנחתכה באמצע ממשיכה מאותה אות, ולכן הקטע
+ * שלה מתחלק – בעותק של הביאור, לעימוד הזה בלבד */
+export function resumeAt(stream, { n, l, c }) {
+  const b = stream.notes[n]
+  if (c == null || !b.seg || b.seg[l]?.from === c) return l
+  const k = b.seg.findIndex(s => s.to > c),
+    s = b.seg[k]
+  if (!s || s.from === c) return k < 0 ? b.seg.length - 1 : k
+  const part = (c - s.from) / Math.max(1, s.end - s.from),
+    cut = [
+      { ...s, end: c, to: c, w: s.w * part, sp: 0, hard: false, notes: null },
+      { ...s, from: c, w: s.w * (1 - part), fresh: false }
+    ]
+  stream.notes[n] = { ...b, seg: [...b.seg.slice(0, k), ...cut, ...b.seg.slice(k + 1)] }
+  stream.starts.clear()
+  return k + 1
 }
 
 /** העמודה שבשוליים, והמקום לביאור בתוכה */

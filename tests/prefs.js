@@ -5,7 +5,7 @@ let bad = 0
 const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name, v ? '' : JSON.stringify(more).slice(0, 600)); if (!v) bad++ }
 const ready = async s => {
   await s.page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && window.RoshemHost?.mode, { timeout: 40000 })
-  const pane = await s.page.waitForFrame(f => /\/pane\/index/.test(f.url()))
+  const pane = await s.page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url()))
   await pane.waitForFunction(() => window.RoshemPane, { timeout: 20000, polling: 200 }) // החלונית סגורה, ובדף מוסתר אין ציור שאפשר לחכות לו
   await wait(1500)
   return { pane, ed: s.page.frames().find(f => /documenteditor/.test(f.url())) }

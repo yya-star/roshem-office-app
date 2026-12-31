@@ -7,7 +7,7 @@ const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name,
   const s = await start(process.argv[2]), { page } = s
   try {
     await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && window.RoshemHost?.mode, { timeout: 40000 })
-    const pane = await page.waitForFrame(f => /\/pane\/index/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
+    const pane = await page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
     await pane.waitForFunction(() => window.RoshemPane?.last, { timeout: 20000 }); await wait(700)
     const settled = async () => { await wait(300); await pane.waitForFunction(() => performance.timeOrigin + performance.now() - RoshemPane.last.at > 500 && !/מעמד/.test(document.getElementById('state').textContent), { timeout: 20000 }) }
     const lines = () => pane.evaluate(() => { const r = RoshemPane.result; r.pages.forEach((_, i) => r.draw(i)); const P = [...document.querySelectorAll('#pages .page')], at = P.findIndex(p => /מפתח מקורות/.test(p.textContent)); return at < 0 ? null : { page: at, count: P.length, text: [...P[at].querySelectorAll('[data-bid^="sources/"], [data-flow-id^="sources/"]')].map(e => e.textContent.trim()).filter((t, i, a) => t && a.indexOf(t) === i) } })

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""הכללים של AGENTS.md שאפשר לבדוק לבד, והקטלוג docs/FEATURES.md.
+"""הכללים של מבנה הקוד שאפשר לבדוק לבד, והקטלוג docs/FEATURES.md.
 
     python check.py          בדיקה בלבד
     python check.py --write  גם כותב את הקטלוג

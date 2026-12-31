@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -66,5 +67,27 @@ func TestLost(t *testing.T) {
 	h.since = h.since.Add(-2 * time.Minute)
 	if h.lost() != "a" {
 		t.Fatal("the open document")
+	}
+}
+
+func TestDraftsOffered(t *testing.T) {
+	base := t.TempDir()
+	h := &host{base: base, work: filepath.Join(base, "run-this")}
+	other := filepath.Join(base, "run-other")
+	os.MkdirAll(filepath.Join(base, "drafts"), 0o700)
+	for id, run := range map[string]string{"mine": h.work, "theirs": other, "old": filepath.Join(base, "run-ended")} {
+		if id != "old" {
+			os.Mkdir(run, 0o700)
+			os.WriteFile(filepath.Join(run, "lock"), nil, 0o600)
+		}
+		data, _ := json.Marshal(draft{ID: id, Run: run})
+		os.WriteFile(h.draftFile(id, ".json"), data, 0o600)
+	}
+	got := map[string]bool{}
+	for _, d := range h.drafts() {
+		got[d.ID] = true
+	}
+	if !got["mine"] || !got["old"] || got["theirs"] {
+		t.Error("what crashed here and what was left are offered, and not what is open in another window", got)
 	}
 }

@@ -38,7 +38,7 @@ func (h *host) run(t task) error {
 	}
 	defer os.RemoveAll(tmp)
 	fonts := filepath.Join(tmp, "AllFonts.js")
-	catalog, selection := h.fonts.catalog(true)
+	catalog, selection := h.fonts().catalog(true)
 	if err := os.WriteFile(fonts, catalog, 0o600); err != nil {
 		return err
 	}

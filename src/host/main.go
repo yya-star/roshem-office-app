@@ -31,6 +31,7 @@ type document struct {
 	from          string // הגיבוי שהמסמך שוחזר ממנו
 	roshem        string // קובץ של רושם שעוד לא הומר: ktav או docx
 	kept          bool   // נשמר עותק של הקובץ כמו שהיה לפני השמירה הראשונה
+	ready         bool   // התוכן כתוב בתבנית של העורך
 	known         string // טביעת התוכן של הקובץ, כמו שנקרא או נכתב כאן לאחרונה
 	last          string // מה חדש יותר ממה שנפתח: saved – מה שנשמר, draft – הגיבוי. ריק – אין
 	again         bool   // מה שמוצג נטען מהגיבוי, ועוד לא נשמר
@@ -39,13 +40,15 @@ type document struct {
 
 type host struct {
 	root, base, work, token string
-	fonts                   *fontShop
+	fonts                   func() *fontShop // מחכה עד שהקטלוג מוכן
 	port                    int
 	mu                      sync.Mutex
 	window                  *window
 	docs                    map[string]*document
-	shown                   *document         // המסמך שבחלון
-	since                   time.Time         // ומתי נטען
+	shown                   *document // המסמך שבחלון
+	since                   time.Time // ומתי נטען
+	slots                   map[string]*slot
+	bell                    chan struct{}     // נסגר כשמסמך נפתח, ומעיר את מי שמחכה לו
 	parts                   map[string][]byte // מסמכים שמגיעים בחלקים, לפי מפתח
 	offered                 map[string]bool   // הקבצים שהחיפוש בתיקייה מצא, ומותר לפתוח מהם
 	templates               string            // התיקייה של תבניות העימוד
@@ -77,7 +80,7 @@ func (h *host) open(name, path, ext string, docx []byte) (*document, error) {
 		return nil, err
 	}
 	h.mu.Lock()
-	h.docs[d.id] = d
+	h.docs[d.id], d.ready = d, true
 	h.mu.Unlock()
 	return d, nil
 }
@@ -133,6 +136,29 @@ func (h *host) show(d *document) {
 	h.shown, h.since = d, time.Now()
 }
 
+// arrive – החלון עובר למסמך, והתוכן שלו עוד לא נמסר. העורך מבקש את התוכן במקביל, ולכן הוא יכול להימסר גם קודם
+func (h *host) arrive(d *document) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.shown != d {
+		h.shown = nil
+	}
+	h.since = time.Now()
+}
+
+// enter – רק החלון עצמו מגיע עם המפתח. פעם שנייה היא אחרי קריסה, ואז הכתובת היא של המסמך שהתוכנה הופעלה איתו:
+// המסמך שבחלון יכול להיות אחר, ומסמך שמפיל את החלון מיד לא נפתח שוב
+func (h *host) enter(q url.Values) {
+	h.mu.Lock()
+	crashed := h.shown != nil
+	h.mu.Unlock()
+	if id := h.lost(); id != "" {
+		q.Set("doc", id)
+	} else if crashed {
+		q.Del("doc")
+	}
+}
+
 func (h *host) lost() string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -158,25 +184,35 @@ func (h *host) toDocx(d *document, bin []byte, name string) ([]byte, error) {
 // asWord – כמו toDocx, כשהמסמך כבר נעול. שמירה וגיבוי נועלים עד סופם, כדי שטעינה מחדש באמצע תחכה להם
 func (h *host) asWord(d *document, bin []byte, name string) ([]byte, error) {
 	// לממיר דרושה תיקיית media ליד הקובץ, ולכן הקובץ נכתב בתיקיית המסמך
-	from, to := filepath.Join(d.dir, name+".bin"), filepath.Join(d.dir, name+".docx")
-	os.Remove(to)
+	from, made, to := filepath.Join(d.dir, name+".bin"), filepath.Join(d.dir, name+".new.docx"), filepath.Join(d.dir, name+".docx")
+	os.Remove(made)
 	if err := os.WriteFile(from, bin, 0o600); err != nil {
 		return nil, err
 	}
-	if err := h.convert(from, to); err != nil {
+	if err := h.convert(from, made); err != nil {
+		return nil, err
+	}
+	// רק עכשיו: אחרי קריסה חוזרים אל הקודם, ולכן המרה שנכשלה לא מוחקת אותו
+	if err := os.Rename(made, to); err != nil {
 		return nil, err
 	}
 	return os.ReadFile(to)
 }
 
 // save כותב את המסמך למקומו. לפני השמירה הראשונה מעל קובץ קיים נשמר עותק שלו
-func (h *host) save(d *document, bin []byte, path string) error {
+func (h *host) save(d *document, bin []byte, path string) (err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	docx, err := h.asWord(d, bin, "saved")
+	docx, err := h.asWord(d, bin, "draft")
 	if err != nil {
 		return err
 	}
+	d.last = "draft" // עד שהקובץ נכתב. אם הוא לא ייכתב, אחרי קריסה המסמך יחזור כמסמך שעוד לא נשמר
+	defer func() {
+		if err != nil {
+			h.offer(d, docx)
+		}
+	}()
 	if path != d.path || !d.kept {
 		if err := keepOriginal(path); err != nil {
 			return err
@@ -196,7 +232,10 @@ func (h *host) save(d *document, bin []byte, path string) error {
 	}
 	h.keepVersion(path, docx, time.Now())
 	d.path, d.name, d.kept, d.known = path, filepath.Base(path), true, fingerprint(docx)
-	d.last, d.again = "saved", false
+	if os.Rename(filepath.Join(d.dir, "draft.docx"), filepath.Join(d.dir, "saved.docx")) == nil {
+		d.last = "saved"
+	}
+	d.again = false
 	h.remember(path)
 	h.dropDraft(d.id)
 	if d.from != "" {
@@ -330,48 +369,36 @@ func (h *host) routes() http.Handler {
 	files := func(dir string) http.Handler { return packed(filepath.Join(h.root, dir)) }
 
 	private := http.NewServeMux()
-	opened := func(w http.ResponseWriter, d *document, err error) {
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		reply(w, about(d))
-	}
-	private.HandleFunc("POST /api/new", func(w http.ResponseWriter, r *http.Request) {
+	private.HandleFunc("POST /api/slot", func(w http.ResponseWriter, r *http.Request) { reply(w, map[string]string{"id": h.reserve()}) })
+	private.HandleFunc("POST /api/new", h.opening(func(r *http.Request) (*document, error) {
 		data, err := os.ReadFile(filepath.Join(h.root, "converter", "empty", "he-IL", "new.docx"))
 		if err != nil {
-			fail(w, err)
-			return
+			return nil, err
 		}
-		d, err := h.open("מסמך חדש.docx", "", ".docx", data)
-		opened(w, d, err)
-	})
-	private.HandleFunc("POST /api/pick", func(w http.ResponseWriter, r *http.Request) {
+		return h.open("מסמך חדש.docx", "", ".docx", data)
+	}))
+	private.HandleFunc("POST /api/pick", h.opening(func(r *http.Request) (*document, error) {
 		dir := ""
 		if list := h.recents(); len(list) > 0 {
 			dir = list[0].Dir
 		}
 		path := pickFile(false, "", dir)
 		if path == "" {
-			w.WriteHeader(http.StatusNoContent)
-			return
+			return nil, nil
 		}
-		d, err := h.openPath(path)
-		opened(w, d, err)
-	})
+		return h.openPath(path)
+	}))
 	private.HandleFunc("GET /api/recent", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]any{"files": h.recents(), "drafts": h.drafts(), "lost": h.lost()})
 	})
-	private.HandleFunc("POST /api/recent/{n}", func(w http.ResponseWriter, r *http.Request) {
+	private.HandleFunc("POST /api/recent/{n}", h.opening(func(r *http.Request) (*document, error) {
 		list := h.recents()
 		n, err := strconv.Atoi(r.PathValue("n"))
 		if err != nil || n < 0 || n >= len(list) || list[n].Path != r.URL.Query().Get("path") {
-			http.NotFound(w, r)
-			return
+			return nil, errNoFile
 		}
-		d, err := h.openPath(list[n].Path)
-		opened(w, d, err)
-	})
+		return h.openPath(list[n].Path)
+	}))
 	private.HandleFunc("GET /api/prefs", func(w http.ResponseWriter, r *http.Request) { reply(w, h.prefs()) })
 	private.HandleFunc("POST /api/prefs/{key}", func(w http.ResponseWriter, r *http.Request) {
 		value, err := io.ReadAll(io.LimitReader(r.Body, maxPref+1))
@@ -432,32 +459,35 @@ func (h *host) routes() http.Handler {
 		ms, _ := strconv.ParseInt(name[:13], 10, 64)
 		title := strings.TrimSuffix(d.name, filepath.Ext(d.name)) + time.UnixMilli(ms).Format(" (2.1.2006 15.04)") + ".docx"
 		old, err := h.open(title, "", ".docx", data)
-		opened(w, old, err)
+		h.answer(w, r, old, err)
 	})
-	private.HandleFunc("POST /api/draft/{draft}", func(w http.ResponseWriter, r *http.Request) {
+	private.HandleFunc("DELETE /api/draft/{draft}", func(w http.ResponseWriter, r *http.Request) {
 		for _, f := range h.drafts() {
-			if f.ID != r.PathValue("draft") {
-				continue
-			}
-			if r.URL.Query().Has("drop") {
+			if f.ID == r.PathValue("draft") {
 				h.dropDraft(f.ID)
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
+		}
+		http.NotFound(w, r)
+	})
+	private.HandleFunc("POST /api/draft/{draft}", h.opening(func(r *http.Request) (*document, error) {
+		for _, f := range h.drafts() {
+			if f.ID != r.PathValue("draft") {
+				continue
+			}
 			data, err := os.ReadFile(h.draftFile(f.ID, ".docx"))
 			if err != nil {
-				fail(w, err)
-				return
+				return nil, err
 			}
 			d, err := h.open(f.Name, f.Path, ".docx", data)
 			if err == nil {
 				d.from, d.known = f.ID, f.Known
 			}
-			opened(w, d, err)
-			return
+			return d, err
 		}
-		http.NotFound(w, r)
-	})
+		return nil, errNoFile
+	}))
 	private.HandleFunc("POST /upload/{id}", h.upload)
 	private.HandleFunc("POST /downloadas/{id}", h.downloadAs)
 	private.HandleFunc("GET /api/doc/{id}/file/{file}", h.file)
@@ -478,19 +508,7 @@ func (h *host) routes() http.Handler {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	private.HandleFunc("GET /api/alive", h.alive)
-	private.HandleFunc("GET /api/doc/{id}", func(w http.ResponseWriter, r *http.Request) {
-		d := h.doc(r)
-		if d == nil {
-			http.NotFound(w, r)
-			return
-		}
-		h.show(nil)
-		if err := h.refresh(d); err != nil {
-			fail(w, err)
-			return
-		}
-		reply(w, about(d))
-	})
+	private.HandleFunc("GET /api/doc/{id}", h.describe)
 	private.HandleFunc("GET /api/doc/{id}/roshem", func(w http.ResponseWriter, r *http.Request) {
 		if d := h.doc(r); d != nil && d.roshem != "" {
 			if data, err := h.held(d); err == nil {
@@ -523,17 +541,7 @@ func (h *host) routes() http.Handler {
 	private.HandleFunc("GET /api/doc/{id}/folder", h.folderSearch)
 	private.HandleFunc("POST /api/beside", h.openBeside)
 	private.HandleFunc("POST /api/doc/{id}/copy/{kind}", h.saveCopy)
-	private.HandleFunc("GET /api/doc/{id}/Editor.bin", func(w http.ResponseWriter, r *http.Request) {
-		if d := h.doc(r); d != nil {
-			// קובץ שמצטרף לחיבור נקרא מאותה כתובת, והוא לא המסמך שבחלון
-			if !r.URL.Query().Has("part") {
-				h.show(d)
-			}
-			http.ServeFile(w, r, filepath.Join(d.dir, "Editor.bin"))
-			return
-		}
-		http.NotFound(w, r)
-	})
+	private.HandleFunc("GET /api/doc/{id}/Editor.bin", h.content)
 	private.HandleFunc("GET /api/doc/{id}/media/{file}", func(w http.ResponseWriter, r *http.Request) {
 		if d, f := h.doc(r), r.PathValue("file"); d != nil && mediaName.MatchString(f) {
 			http.ServeFile(w, r, filepath.Join(d.dir, "media", f))
@@ -578,7 +586,7 @@ func (h *host) routes() http.Handler {
 	})
 	private.HandleFunc("GET /sdkjs/common/AllFonts.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Write(h.fonts.Catalog(false))
+		w.Write(h.fonts().Catalog(false))
 	})
 	private.HandleFunc("POST /api/title", func(w http.ResponseWriter, r *http.Request) {
 		t, _ := io.ReadAll(io.LimitReader(r.Body, 2048))
@@ -603,13 +611,13 @@ func (h *host) routes() http.Handler {
 			http.ServeFile(w, r, filepath.Join(h.root, file))
 		})
 	}
-	private.HandleFunc("GET /api/fonts", func(w http.ResponseWriter, r *http.Request) { reply(w, h.fonts.Shown()) })
+	private.HandleFunc("GET /api/fonts", func(w http.ResponseWriter, r *http.Request) { reply(w, h.fonts().Shown()) })
 	private.HandleFunc("GET /api/fonts.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		io.WriteString(w, h.fonts.CSS())
+		io.WriteString(w, h.fonts().CSS())
 	})
 	private.HandleFunc("GET /own-fonts/{file}", func(w http.ResponseWriter, r *http.Request) {
-		path := h.fonts.Own(r.PathValue("file"))
+		path := h.fonts().Own(r.PathValue("file"))
 		if path == "" {
 			http.NotFound(w, r)
 			return
@@ -625,7 +633,16 @@ func (h *host) routes() http.Handler {
 		files("editors").ServeHTTP(w, r)
 	})
 	private.HandleFunc("GET /fonts/{file}", func(w http.ResponseWriter, r *http.Request) {
-		data, err := h.fonts.File(r.PathValue("file"))
+		shop, name := h.fonts(), r.PathValue("file")
+		tag := shop.Tag(name)
+		if tag != "" {
+			w.Header().Set("ETag", tag)
+			if r.Header.Get("If-None-Match") == tag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+		data, err := shop.File(name)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -665,10 +682,7 @@ func (h *host) routes() http.Handler {
 			http.SetCookie(w, &http.Cookie{Name: cookie, Value: h.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			q := r.URL.Query()
 			q.Del("token")
-			// רק החלון עצמו מגיע עם המפתח. פעם שנייה היא אחרי קריסה, והמסמך יכול להיות אחר מזה שנפתח איתו
-			if id := h.lost(); id != "" {
-				q.Set("doc", id)
-			}
+			h.enter(q)
 			http.Redirect(w, r, "/?"+q.Encode(), http.StatusSeeOther)
 			return
 		}
@@ -740,24 +754,31 @@ func main() {
 	defer os.RemoveAll(work)
 	defer lock.Close()
 
-	fonts, err := openFontShop(filepath.Join(*root, "fonts.txt"), filepath.Join(*root, "fonts", "ASC.ttf"), filepath.Join(base, "fonts.bin"))
-	if err != nil {
-		stop(err)
-	}
+	// קריאת הגופנים וההמרה נמשכות כמה שניות, ולכן הן ברקע והחלון נפתח מיד
+	fonts := sync.OnceValue(func() *fontShop {
+		s, err := openFontShop(filepath.Join(*root, "fonts.txt"), filepath.Join(*root, "fonts", "ASC.ttf"), filepath.Join(base, "fonts.bin"))
+		if err != nil {
+			stop(err)
+		}
+		return s
+	})
+	go fonts()
 	ln, err := listen(*port)
 	if err != nil {
 		stop(err)
 	}
-	h := &host{root: *root, base: base, templates: templateDir(*data), work: work, parts: map[string][]byte{}, titles: map[string]string{}, token: secret(), fonts: fonts, port: ln.Addr().(*net.TCPAddr).Port, window: newWindow(), docs: map[string]*document{}}
+	h := &host{root: *root, base: base, templates: templateDir(*data), work: work, parts: map[string][]byte{}, titles: map[string]string{}, token: secret(), fonts: fonts, port: ln.Addr().(*net.TCPAddr).Port, window: newWindow(), docs: map[string]*document{}, slots: map[string]*slot{}}
 
 	q := url.Values{"token": {h.token}}
 	if path := flag.Arg(0); path != "" {
 		path, _ = filepath.Abs(path)
-		d, err := h.openPath(path)
-		if err != nil {
-			stop(err)
-		}
-		q.Set("doc", d.id)
+		id, begun := h.reserve(), make(chan struct{})
+		go h.into(id, func() (*document, error) {
+			close(begun)
+			return h.openPath(path)
+		})
+		<-begun
+		q.Set("doc", id)
 	}
 	address := fmt.Sprintf("http://127.0.0.1:%d/?%s", h.port, q.Encode())
 	srv := &http.Server{Handler: h.routes(), ReadHeaderTimeout: 10 * time.Second}

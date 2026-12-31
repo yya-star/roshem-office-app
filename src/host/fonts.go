@@ -44,6 +44,10 @@ type fontShop struct {
 	faces  []*face
 	byFile map[string]string // שם הקובץ → הנתיב המלא
 	first  map[string]int    // הגופנים שמהם נלקח תחליף לתו חסר, לפי הסדר
+	built  [2]struct {       // הקטלוג לעורך ולממיר. הבנייה עוברת על כל התווים של כל הגופנים
+		once          sync.Once
+		js, selection []byte
+	}
 }
 
 func fontKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
@@ -187,6 +191,15 @@ func (s *fontShop) Catalog(full bool) []byte {
 }
 
 func (s *fontShop) catalog(full bool) (js, selection []byte) {
+	b := &s.built[0]
+	if full {
+		b = &s.built[1]
+	}
+	b.once.Do(func() { b.js, b.selection = s.build(full) })
+	return b.js, b.selection
+}
+
+func (s *fontShop) build(full bool) (js, selection []byte) {
 	faces := s.faces
 	where := func(f *face) string {
 		if full {
@@ -325,6 +338,15 @@ func (s *fontShop) catalog(full bool) (js, selection []byte) {
 	put("__fonts_ranges", flat)
 	put("g_fonts_selection_bin", base64.StdEncoding.EncodeToString(bin.Bytes()))
 	return out.Bytes(), bin.Bytes()
+}
+
+// Tag – סימן של קובץ הגופן. הדפדפן שומר את הגופן ושואל לפיו אם הוא השתנה, ואז הקובץ לא נקרא ולא עובר שוב
+func (s *fontShop) Tag(name string) string {
+	info, err := os.Stat(s.byFile[name])
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf(`"%x-%x"`, info.Size(), info.ModTime().UnixNano())
 }
 
 // File מחזיר קובץ גופן כמו שגרסת הדפדפן של העורך מצפה לו: 32 הבתים הראשונים מעורבלים

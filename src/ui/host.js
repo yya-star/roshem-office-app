@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // החלון של רושם: העורך, ולצידו חלונית העימוד. כאן עוברים הקובץ, השמירה וההודעות ביניהם
 import { openPrefs, pref, setPref } from '../shared/prefs.js'
-import { restore, createCopies } from '../features/roshem-files/window/import.js'
+import { restore, restored, createCopies } from '../features/roshem-files/window/import.js'
 import { reloadIfBroken } from './reload.js'
 import { addTab, label, HIDDEN } from './tab.js'
 import { addPane } from './pane-frame.js'
@@ -59,6 +59,9 @@ const keep = change => setPref('roshem-window', JSON.stringify(Object.assign(kep
 // לבד, ולא עם מידות החלון: חלון שני שזוכר ערך ישן היה מחזיר אותו
 let autosaves = pref('roshem-autosave') ? pref('roshem-autosave') === '1' : !!kept.autosave
 
+// הגופנים המצורפים. לא ב־index.html: שם הדף היה מחכה לקריאת כל הגופנים, ובינתיים נראה ריק
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/api/fonts.css' }))
+
 const fail = message => {
   $('wait').hidden = true
   $('error').textContent = message
@@ -86,29 +89,84 @@ const toEditor = () => {
   area?.focus({ preventScroll: true })
 }
 
+/** הדפדפן מבטל בקשות כשהרשת מתחלפת או כשהמחשב מתעורר, ואז שואלים שוב. רק למה שמותר לבקש פעמיים
+ * @template T @param {() => Promise<T>} request @returns {Promise<T>} */
+const surely = request => request().catch(() => new Promise(done => setTimeout(done, 500)).then(() => surely(request)))
+const read = (address, how) => surely(() => fetch(address, how).then(r => r.json()))
 const post = (what, body) => fetch('/api/' + what, { method: 'POST', body }).catch(() => null)
+
+// העורך נטען שניות אחדות, ולכן הוא מתחיל לפני שיש מסמך: עם מספר של מקום שמור אצל השרת, שהתוכן שלו מגיע כשהמסמך נפתח
+let place = '', // המקום השמור
+  loading = null, // העורך התחיל להיטען. נגמר כשיש רשימת גופנים ופרטי הגרסה
+  opening = false,
+  given = () => {}
+const shown = new Promise(done => (given = done))
+
+/** @param {string} id */
+function load(id) {
+  place = id
+  $('work').hidden = false
+  $('work').inert = true
+  loading = Promise.all(['fonts', 'about'].map(x => read('/api/' + x)))
+  new DocsAPI.DocEditor('editor', {
+    documentType: 'word',
+    type: 'desktop',
+    width: '100%',
+    height: '100%',
+    document: { fileType: 'docx', key: id, title: 'רושם', url: '_offline_', permissions: { edit: true, chat: false } },
+    editorConfig: {
+      mode: 'edit',
+      lang: 'he',
+      region: 'he-IL',
+      user: { id: 'local', name: 'רושם' },
+      customization: { zoom: -2, compactHeader: true, autosave: false, forcesave: false, chat: false, help: false, plugins: false, macros: false, spellcheck: false, suggestFeature: false, feedback: false, uiTheme: 'theme-white' }
+    },
+    events: { onDocumentReady: ready, onError: e => toast('שגיאה בעורך: ' + (e.data?.errorDescription || e.data?.errorCode)) }
+  })
+  reloadIfBroken(document.querySelector('#writing iframe'), () => !!api?.isDocumentModified())
+}
+let reserved = null
+const reserve = () => (reserved ||= read('/api/slot', { method: 'POST' }).then(({ id }) => load(id)))
 
 // פתיחה: השרת מחזיר מסמך מוכן, או תשובה ריקה כשהמשתמש ביטל בחלון הקבצים
 /** @param {string} address @param {string} [preset] חיבור חדש לפי תבנית */
 async function open(address, preset = '') {
-  if (doc && !(await leave())) return
-  $('error').hidden = true
-  $('wait').hidden = false
-  const r = await fetch(address, { method: 'POST' })
-  $('wait').hidden = true
-  if (!r.ok) {
-    const why = 'המסמך לא נפתח. ' + (await r.text())
-    return doc ? toast(why) : fail(why)
-  }
-  if (r.status === 204) return
-  const d = await r.json()
-  if (doc) {
-    left = true
-    location.href = '/?doc=' + d.id + (preset && '&new=' + preset)
-  }
-  else {
-    history.replaceState(null, '', '/?doc=' + d.id)
-    show(d, preset)
+  if (opening || (doc && !(await leave()))) return
+  opening = true
+  const edits = doc && editor.edits()
+  try {
+    $('error').hidden = true
+    $('wait').hidden = false
+    if (!doc) {
+      if (!loading) await reserve()
+      // לפני הבקשה: אם הדף ייטען שוב באמצע, הוא ימשיך לאותו מסמך
+      history.replaceState(null, '', '/?doc=' + place + (preset && '&new=' + preset))
+      address += (address.includes('?') ? '&' : '?') + 'slot=' + place
+    }
+    const r = await fetch(address, { method: 'POST' }).catch(() => null)
+    if (!r) {
+      // הבקשה נקטעה, והשרת ממשיך לפתוח. לבקש שוב אי אפשר, וטעינה של הדף מחכה למסמך שבמקום השמור
+      if (!doc) return location.reload()
+      $('wait').hidden = true
+      return toast('המסמך לא נפתח. אפשר לנסות שוב')
+    }
+    $('wait').hidden = true
+    if (!doc && (!r.ok || r.status === 204)) history.replaceState(null, '', '/')
+    if (!r.ok) {
+      const why = 'המסמך לא נפתח. ' + (await r.text())
+      return doc ? toast(why) : fail(why)
+    }
+    if (r.status === 204) return
+    const d = await r.json()
+    // מספר אחר מזה שהעורך מחכה לו: בעורך הזה כבר יש מסמך, או שהוא קיבל שגיאה
+    if (doc || d.id !== place) {
+      // בזמן שהקובץ הומר אפשר היה להמשיך לכתוב
+      if (doc && editor.edits() !== edits && !(await leave())) return
+      left = true
+      location.href = '/?doc=' + d.id + (preset && '&new=' + preset)
+    } else await show(d, preset)
+  } finally {
+    opening = false
   }
 }
 const create = preset => open('/api/new', typeof preset === 'string' ? preset : ''),
@@ -119,7 +177,8 @@ $('presets').append(...cards(builder(document), create))
 
 async function start() {
   $('start').hidden = false
-  const { files, drafts, lost } = await (await fetch('/api/recent')).json()
+  $('start').className = ''
+  const { files, drafts, lost } = await read('/api/recent')
   // החלון נטען מחדש באמצע עבודה
   if (lost) return location.replace('/?doc=' + lost)
   const day = t => new Date(t).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })
@@ -148,7 +207,7 @@ async function start() {
         drop.textContent = 'מחיקה'
         drop.onclick = async () => {
           if (!confirm(`למחוק את הגיבוי של "${d.name}"? אי אפשר לשחזר אותו.`)) return
-          await fetch(`/api/draft/${d.id}?drop`, { method: 'POST' })
+          await fetch('/api/draft/' + d.id, { method: 'DELETE' })
           li.remove()
           $('drafts').hidden = !$('drafts').querySelector('li')
         }
@@ -156,6 +215,7 @@ async function start() {
         return li
       })
     )
+  if (!loading) reserve()
 }
 
 let wantedPreset = '' // התבנית של חיבור חדש
@@ -173,33 +233,26 @@ async function show(d, preset = '') {
       return fail('הקובץ לא נפתח. ' + e.message)
     }
     $('wait').hidden = true
-  }
-  ;[fonts, about] = await Promise.all(['fonts', 'about'].map(x => fetch('/api/' + x).then(r => r.json())))
+  } else imported = restored(d.id)
+  ;[fonts, about] = await loading
   doc = d
   $('start').hidden = true
-  $('work').hidden = false
-  new DocsAPI.DocEditor('editor', {
-    documentType: 'word',
-    type: 'desktop',
-    width: '100%',
-    height: '100%',
-    document: { fileType: 'docx', key: d.id, title: d.name, url: '_offline_', permissions: { edit: true, chat: false } },
-    editorConfig: {
-      mode: 'edit',
-      lang: 'he',
-      region: 'he-IL',
-      user: { id: 'local', name: 'רושם' },
-      customization: { zoom: -2, compactHeader: true, autosave: false, forcesave: false, chat: false, help: false, plugins: false, macros: false, spellcheck: false, suggestFeature: false, feedback: false, uiTheme: 'theme-white' }
-    },
-    events: { onDocumentReady: ready, onError: e => toast('שגיאה בעורך: ' + (e.data?.errorDescription || e.data?.errorCode)) }
-  })
-  reloadIfBroken(document.querySelector('#writing iframe'), () => !!api?.isDocumentModified())
+  $('work').inert = false
+  given()
 }
 
-function ready() {
+/** העורך נטען לפני שהיה ידוע שם המסמך. השם מופיע בראש החלון, ובקבצים שמורידים */
+function named() {
+  api.documentTitle = doc.name
+  api.sendEvent('asc_onDocumentName', doc.name)
+}
+
+async function ready() {
+  await shown
   const frame = document.querySelector('#writing iframe').contentWindow
   editor = frame.RoshemEditor
   api = frame.Asc.editor
+  named()
   const style = frame.document.createElement('style')
   style.textContent = HIDDEN
   frame.document.head.append(style, Object.assign(frame.document.createElement('link'), { rel: 'stylesheet', href: '/api/fonts.css' }))
@@ -224,8 +277,10 @@ function ready() {
   // נפתח בלי העימוד שלצד הכתיבה. מי שעבד בתצוגת רושם חוזר אליה
   setMode(kept.mode === 'flow' || kept.mode === 'page' ? kept.mode : 'write')
   if (wantedPreset && prepare(wantedPreset, editor, editor.systems().find(s => s.main))) api.roshem_saved() // מסמך ריק, שעוד אין בו מה לשמור
+  // טעינה מחדש של הדף לא מכינה שוב
+  if (wantedPreset) history.replaceState(null, '', '/?doc=' + doc.id)
   if (imported?.settings && !editor.settings()) editor.setSettings(imported.settings, true)
-  if (imported?.message) toast(imported.message)
+  if (imported?.message && !doc.recovered) toast(imported.message)
   // המערכות מגיעות עם הקריאה הראשונה של המסמך
   else
     setTimeout(() => {
@@ -515,6 +570,7 @@ async function save(as = false, quiet = false) {
       if (!r.ok) throw new Error(await r.text())
       if (r.status === 204) return
       doc.name = (await r.json()).name
+      named()
       doc.saved = true
       outside = false
       // מה שהוקלד בזמן השמירה לא נמצא בקובץ, ולכן המסמך נשאר מסומן כלא שמור
@@ -667,11 +723,19 @@ new EventSource('/api/alive').addEventListener('close', async () => {
   post('close')
 })
 
-const wanted = query.get('doc') && (await fetch('/api/doc/' + encodeURIComponent(query.get('doc'))))
-if (wanted?.ok) {
-  const preset = query.get('new') || ''
-  // טעינה מחדש של הדף לא מכינה שוב
-  if (preset) history.replaceState(null, '', '/?doc=' + query.get('doc'))
-  show(await wanted.json(), preset)
-}
-else start()
+const wanted = query.get('doc')
+if (wanted) {
+  $('start').hidden = $('wait').hidden = false
+  $('start').className = 'opening'
+  load(wanted)
+  const r = await surely(() => fetch('/api/doc/' + encodeURIComponent(wanted)))
+  $('wait').hidden = true
+  if (r.status === 200) show(await r.json(), query.get('new') || '')
+  // מספר שאינו מוכר, למשל אחרי הפעלה מחדש: העורך שהתחיל להיטען לא יקבל תוכן
+  else if (r.status === 404) location.replace('/')
+  else {
+    history.replaceState(null, '', '/')
+    start()
+    if (!r.ok) fail('המסמך לא נפתח. ' + (await r.text()))
+  }
+} else start()

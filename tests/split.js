@@ -9,7 +9,7 @@ const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name,
     const name = path.basename(file, '.docx'), s = await start(file), { page } = s
     try {
       await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && window.RoshemHost?.mode, { timeout: 40000 })
-      const pane = await page.waitForFrame(f => /\/pane\/index/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
+      const pane = await page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
       await pane.waitForFunction(() => window.RoshemPane?.last, { timeout: 20000 }); await wait(1800)
       const toast = () => page.evaluate(() => document.getElementById('toast').textContent)
       const systems = () => ed.evaluate(() => RoshemEditor.systems().map(x => [x.main ? 'main' : x.name, x.count]))

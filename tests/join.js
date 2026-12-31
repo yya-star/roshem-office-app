@@ -19,7 +19,7 @@ const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name,
   const s = await start(file, { data }), { page } = s
   try {
     await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && window.RoshemHost?.join, { timeout: 40000 })
-    const pane = await page.waitForFrame(f => /\/pane\/index/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
+    const pane = await page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
     await pane.waitForFunction(() => window.RoshemPane?.last, { timeout: 20000 }); await wait(800)
     const see = () => ed.evaluate(() => { const T = RoshemEditor.texts(false), d = Asc.editor.WordControl.m_oLogicDocument; return { body: T.filter(x => !x.sys).map(x => [x.text.replace(/\u0002/g, ''), x.level]), systems: Object.fromEntries(RoshemEditor.systems().map(x => [x.main ? 'main' : x.name, x.count])), images: d.GetAllDrawingObjects().length, tables: d.GetAllTables().length } })
     const before = await see()

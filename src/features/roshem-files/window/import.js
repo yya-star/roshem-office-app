@@ -26,6 +26,14 @@ export function convert(origin, kind, data) {
   })
 }
 
+// העיצוב של הקובץ נכתב במסמך רק כשהעורך מוכן. אם הדף נטען שוב, השרת כבר מוסר מסמך שהומר, והעיצוב נלקח מכאן
+const KEPT = 'roshem-import'
+/** @param {string} id @returns {{ settings: string, message: string } | null} */
+export function restored(id) {
+  const kept = JSON.parse(sessionStorage.getItem(KEPT) || 'null')
+  return kept?.id === id ? { settings: kept.settings, message: '' } : null
+}
+
 /** ממיר את הקובץ שממתין אצל השרת. מסמך Word שלא הומר נפתח כמו שהוא
  * @param {string} origin @param {{ id: string, roshem: string }} d
  * @returns {Promise<{ settings: string, message: string }>} */
@@ -39,10 +47,12 @@ export async function restore(origin, d) {
     const file = await fetch(address)
     if (!file.ok) throw Error('הקובץ לא נקרא')
     const made = await convert(origin, d.roshem, await file.arrayBuffer())
+    sessionStorage.setItem(KEPT, JSON.stringify({ id: d.id, settings: made.settings }))
     await give(made.docx)
     const notes = d.roshem === 'ktav' ? 'נפתח מקובץ של רושם. השמירה תהיה לקובץ Word חדש, והקובץ המקורי לא משתנה.' : made.restored ? `${made.restored} ביאורים של רושם חזרו להיות הערות, לפי המערכות שלהם.` : ''
     return { settings: made.settings, message: notes }
   } catch (e) {
+    sessionStorage.removeItem(KEPT) // המספר של המסמך יכול לעבור למסמך שייפתח במקומו
     if (d.roshem === 'ktav') throw e
     console.error(e)
     await give(null)

@@ -7,7 +7,7 @@ const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name,
   const s = await start(process.argv[2]), { page } = s
   try {
     await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete, { timeout: 40000 })
-    const pane = await page.waitForFrame(f => /\/pane\/index/.test(f.url()))
+    const pane = await page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url()))
     await pane.waitForFunction(() => window.RoshemPane?.last, { timeout: 20000 }); await wait(600)
     const { set, names } = require('./form')(pane), NAME = 'שורות הטורים זו מול זו'
     await pane.click('#design'); await wait(600)

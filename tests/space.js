@@ -30,6 +30,8 @@ const CASES = [
     const name = decodeURIComponent(q.url.split('?')[0]), file = path.join(PANE, name.replace(/^\/pane/, ''))
     r.setHeader('content-type', TYPES[path.extname(name)] || (name === '/' ? 'text/html' : 'application/octet-stream'))
     if (name === '/') return r.end('<!doctype html><body style="margin:0"><iframe src="/pane/index.html" style="border:0;width:1100px;height:900px"></iframe>')
+    // בבנייה המלאה קובצי העמוד שמורים דחוסים
+    if (!fs.existsSync(file) && fs.existsSync(file + '.gz')) return r.setHeader('content-encoding', 'gzip'), r.end(fs.readFileSync(file + '.gz'))
     fs.existsSync(file) ? r.end(fs.readFileSync(file)) : r.writeHead(404).end()
   })
   await new Promise(done => server.listen(0, '127.0.0.1', done))

@@ -34,7 +34,8 @@ for name in ('page.doc', 'page-word.rtf'):
 # many: מסמכים מסוגים שונים, שכל אחד מהם נפתח, מעומד ונשמר
 make('make-mix.py', 'many/mix.docx')
 make('make-doc.py', 'many/doc.docx', '30')
-for name in ('sections.docx', 'other/book.docx', 'other/objects.docx', 'other/float.docx', 'other/page.docx', 'other/plain.docx',
+# book.docx לא כאן: תוכן העניינים שבו נבנה מחדש בעימוד, ולכן מילותיו אינן מושוות (book.js בודק אותו)
+for name in ('sections.docx', 'other/objects.docx', 'other/float.docx', 'other/page.docx', 'other/plain.docx',
              'foreign/plain.docx', 'foreign/sources.docx', 'foreign/styled.docx', 'foreign/tangled.docx', 'foreign/typed.docx', 'foreign/ruled.docx'):
     shutil.copy2(out / name, out / 'many' / Path(name).name.replace('plain.docx', name.split('/')[0] + '-plain.docx'))
 print('made', sum(1 for f in out.rglob('*') if f.is_file()), 'files in', out)

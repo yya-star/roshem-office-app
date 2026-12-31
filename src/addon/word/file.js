@@ -9,11 +9,16 @@
 	base._openChartOrLocalDocument = function () {
 		// הכתובת משמשת גם את התמונות של המסמך: <כתובת>media/<שם>
 		this.documentUrl = '/api/doc/' + this.DocInfo.get_Id() + '/';
-		fetch(this.documentUrl + 'Editor.bin')
-			.then(r => {
-				if (!r.ok) throw new Error('HTTP ' + r.status);
-				return r.arrayBuffer();
-			})
+		// הבקשה יכולה לחכות במסך הפתיחה זמן רב, והדפדפן מבטל אותה כשהרשת מתחלפת או כשהמחשב מתעורר. אז שואלים שוב
+		const load = () =>
+			fetch(this.documentUrl + 'Editor.bin').then(
+				r => {
+					if (!r.ok) throw new Error('HTTP ' + r.status);
+					return r.arrayBuffer();
+				},
+				() => new Promise(done => setTimeout(done, 500)).then(load)
+			);
+		load()
 			.then(data => this.asc_openDocumentFromBytes(new Uint8Array(data)))
 			.catch(() => this.sendEvent('asc_onError', Asc.c_oAscError.ID.ConvertationOpenError, Asc.c_oAscError.Level.Critical));
 	};

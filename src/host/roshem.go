@@ -91,6 +91,10 @@ func (h *host) converted(d *document, docx []byte) error {
 		return err
 	}
 	d.roshem = ""
+	h.mu.Lock()
+	d.ready = true
+	h.ring()
+	h.mu.Unlock()
 	return nil
 }
 

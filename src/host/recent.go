@@ -60,6 +60,11 @@ func (h *host) keepDraft(d *document, bin []byte) error {
 	if err != nil {
 		return err
 	}
+	return h.offer(d, docx)
+}
+
+// offer – הגיבוי שמסך הפתיחה מציע. נקראת כש־d.mu נעול
+func (h *host) offer(d *document, docx []byte) error {
 	if err := os.MkdirAll(filepath.Join(h.base, "drafts"), 0o700); err != nil {
 		return err
 	}
@@ -76,7 +81,8 @@ func (h *host) dropDraft(id string) {
 	os.Remove(h.draftFile(id, ".docx"))
 }
 
-// drafts – הגיבויים של הפעלות שכבר הסתיימו. גיבוי של חלון שעוד פתוח שייך לו
+// drafts – הגיבויים שמסך הפתיחה מציע. גיבוי של חלון אחר שעוד פתוח שייך לו; של החלון הזה – מוצע,
+// כי במסך הפתיחה אין בו מסמך: הוא נסגר אחרי שהמסמך הפיל אותו
 func (h *host) drafts() []draft {
 	list := []draft{}
 	files, _ := filepath.Glob(filepath.Join(h.base, "drafts", "*.json"))
@@ -86,7 +92,7 @@ func (h *host) drafts() []draft {
 		if json.Unmarshal(data, &d) != nil || d.ID+".json" != filepath.Base(f) {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(d.Run, "lock")); err == nil {
+		if _, err := os.Stat(filepath.Join(d.Run, "lock")); err == nil && d.Run != h.work {
 			continue
 		}
 		list = append(list, d)

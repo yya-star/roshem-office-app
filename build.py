@@ -59,6 +59,7 @@ def ui():
     if unknown:
         sys.exit(f'src/he.json: no such keys: {sorted(unknown)}')
     he.write_text(json.dumps(words | ours, ensure_ascii=False), encoding='utf-8')
+    subprocess.run([shutil.which('node') or 'node', str(SRC / 'bundle.cjs'), str(UP / 'web-apps/build'), str(DIST / 'editors/web-apps')], check=True)
 
 
 def converter():

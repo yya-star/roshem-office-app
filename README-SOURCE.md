@@ -16,6 +16,7 @@
 - `upstream/sdkjs` ו־`upstream/web-apps` – המקור הרשמי, בלי שום שינוי, בתגית שב־`TAG.txt`:
   https://github.com/ONLYOFFICE/sdkjs ו־https://github.com/ONLYOFFICE/web-apps
 - `app` – התיקייה של ONLYOFFICE Desktop Editors מאותה גרסה. ממנה נלקחים הממיר (`converter`), `fonts/ASC.ttf` והרישיונות. קוד המקור של הממיר, באותה תגית: https://github.com/ONLYOFFICE/core
+- `src/bundle.cjs` כותב את הקבצים הקטנים של ממשק העורך לתוך קובץ אחד.
 - `src/slim.py` מחליף ספריות של הממיר שלא בשימוש בספריות ריקות.
 
 ## בנייה (Windows)

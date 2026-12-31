@@ -25,7 +25,7 @@ func TestPDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &host{root: root, work: t.TempDir(), fonts: fonts}
+	h := &host{root: root, work: t.TempDir(), fonts: func() *fontShop { return fonts }}
 	to := filepath.Join(h.work, "out.pdf")
 	if err := h.run(task{From: pages, To: to, FormatFrom: formatPages, FormatTo: formatPDF}); err != nil {
 		t.Fatal(err)

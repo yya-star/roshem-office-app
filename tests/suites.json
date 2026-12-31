@@ -28,6 +28,8 @@
   "templates": { "args": ["feat12.docx", "@out"] },
   "idle": { "args": ["clean.docx"] },
   "new": { "args": [] },
+  "early": { "args": ["clean.docx", "@out"] },
+  "instead": { "args": ["clean.docx"] },
   "broken": { "args": [] },
   "damaged": { "args": ["clean.docx", "other/page-word.rtf"] },
   "view": { "args": ["clean.docx", "big.docx", "@out"], "alone": true },

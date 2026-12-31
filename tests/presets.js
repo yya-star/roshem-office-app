@@ -7,7 +7,7 @@ const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name,
   const s = await start(null, { plain: true }), { page } = s
   const ready = async () => {
     await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && window.RoshemHost?.mode, { timeout: 40000 }); await wait(1500)
-    const pane = await page.waitForFrame(f => /\/pane\/index/.test(f.url()), { timeout: 10000 })
+    const pane = await page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url()), { timeout: 10000 })
     await pane.waitForFunction(() => window.RoshemPane?.settings, { timeout: 20000, polling: 200 })
     return { ed: page.frames().find(f => /documenteditor/.test(f.url())), pane }
   }

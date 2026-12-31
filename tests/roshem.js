@@ -19,7 +19,7 @@ async function open(file, look) {
   const s = await start(file), { page } = s
   try {
     await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && window.RoshemHost?.mode, { timeout: 40000 })
-    const pane = await page.waitForFrame(f => /\/pane\/index/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
+    const pane = await page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
     await pane.waitForFunction(() => window.RoshemPane?.last, { timeout: 20000 })
     await wait(900)
     await look({ page, pane, ed })

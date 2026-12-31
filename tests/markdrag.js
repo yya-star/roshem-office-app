@@ -7,7 +7,7 @@ const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name,
   const s = await start(process.argv[2]), { page } = s
   try {
     await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && window.RoshemHost?.mode, { timeout: 40000 })
-    const pane = await page.waitForFrame(f => /\/pane\/index/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
+    const pane = await page.waitForFrame(f => /\/pane\/(index|$)/.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))
     await page.evaluate(() => RoshemHost.mode('page'))
     await pane.waitForFunction(() => window.RoshemPane?.last && document.querySelector('#pages .nmark[data-nid]'), { timeout: 20000 }); await wait(1200)
     // העימוד נגמר, ומאז לא התחיל עוד אחד

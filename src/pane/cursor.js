@@ -147,11 +147,11 @@ export class Cursor {
     return best
   }
 
-  /** האות הקרובה שיש לה מקום בעמוד. בתא של טבלה הדפדפן לא מצייר רווח בתחילת שורה ובסופה */
+  /** האות הקרובה שיש לה מקום בעמוד. רווח בסוף שורה מקבל מהדפדפן גובה בלי רוחב, ובתא של טבלה גם זה לא */
   drawn(id, index, back = false) {
     for (let at = this.find(id, index, back); at; at = this.find(id, at.index + (back ? -1 : 1), back)) {
       const box = this.box(at.n, at.k)
-      if (box.height) return { ...at, box }
+      if (box.height && (box.width || !/\s/.test(at.n.data?.[at.k] ?? ''))) return { ...at, box }
     }
     return null
   }
@@ -167,6 +167,11 @@ export class Cursor {
     return /[A-Za-z0-9\u00c0-\u024f]/.test(c)
   }
 
+  /** הרוחב של הרווחים שבין שני תווים, כשהם נכתבו ואינם מצוירים */
+  gap(id, from, to, height) {
+    return streamOf(this.nodeOf(id)).ch.slice(from, to).filter(c => /\s/.test(c)).length * height * 0.18
+  }
+
   /** איפה מצויר הסמן שלפני התו index */
   caretBox(id, index) {
     const here = this.drawn(id, index)
@@ -174,19 +179,36 @@ export class Cursor {
     if (here?.index === index) return start
     const before = this.drawn(id, index - 1, true)
     if (before) {
-      const r = before.box,
-        side = before.n.data && this.ltr(before.n.data[before.k]) ? 1 : -1,
-        gap = (index - 1 - before.index) * r.height * 0.18 // רווחים שהוקלדו ועוד לא מצוירים
-      return { x: side > 0 ? r.right + gap : r.left - gap, top: r.top, bottom: r.bottom, line: this.lineOf(before.n) }
+      const line = this.lineOf(before.n)
+      let r = before.box,
+        side = before.n.data && this.ltr(before.n.data[before.k]) ? 1 : -1
+      const { top, bottom } = r,
+        // רווחים כפולים באמצע שורה מצוירים כאחד, והסמן לא עובר אל תוך המילה שאחריהם
+        same = start && start.line === line && start.top < bottom && start.bottom > top,
+        gap = same ? 0 : this.gap(id, before.index + 1, index, r.height),
+        edge = (line || before.host).getBoundingClientRect(),
+        way = getComputedStyle(line || before.host).direction === 'ltr' ? 1 : -1
+      // רווח בסוף השורה הולך לפי כיוון הפסקה: אחרי מילה באנגלית בפסקה עברית הוא משמאל לה, ולא בינה לבין מה שלפניה
+      if (gap && line && side !== way) {
+        const text = document.createRange()
+        text.selectNodeContents(line.contains(before.host) ? before.host : line)
+        r = text.getBoundingClientRect()
+        side = way
+      }
+      // בקצה השורה הסמן נעצר, ולא יוצא אל השוליים או אל הטור שליד
+      const x = side > 0 ? Math.max(r.right, Math.min(edge.right, r.right + gap)) : Math.min(r.left, Math.max(edge.left, r.left - gap))
+      return { x, top, bottom, line }
     }
     if (start) return start // רק רווחים לפני האות הראשונה
-    // פסקה ריקה
+    // פסקה ריקה, או שיש בה רק רווחים
     const host = this.hosts(id)[0],
       line = host?.querySelector('.ln') || host
     if (!line) return null
     const r = line.getBoundingClientRect(),
-      center = getComputedStyle(line).textAlign === 'center'
-    return { x: center ? (r.left + r.right) / 2 : getComputedStyle(line).direction === 'ltr' ? r.left : r.right, top: r.top, bottom: r.bottom, line }
+      center = getComputedStyle(line).textAlign === 'center',
+      ltr = getComputedStyle(line).direction === 'ltr',
+      x = (center ? (r.left + r.right) / 2 : ltr ? r.left : r.right) + this.gap(id, 0, index, r.height) * (ltr ? 1 : -1)
+    return { x: Math.max(r.left, Math.min(r.right, x)), top: r.top, bottom: r.bottom, line }
   }
   lineOf(n) {
     const e = n.nodeType === 1 ? n : n.parentElement

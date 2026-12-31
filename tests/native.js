@@ -1,5 +1,5 @@
 // התוכנה האמיתית בחלון שלה, דרך יציאת הבדיקה. בשביל close.js ו־winprint.js
-const puppeteer = require('../../code/tests/chrome/node_modules/puppeteer-core'), { spawn } = require('child_process'), path = require('path'), fs = require('fs')
+const puppeteer = require(process.env.PUPPETEER || '../../code/tests/chrome/node_modules/puppeteer-core'), { spawn } = require('child_process'), path = require('path'), fs = require('fs')
 exports.wait = ms => new Promise(r => setTimeout(r, ms))
 exports.open = async (file, data, port = 9333) => {
   const t = Date.now()

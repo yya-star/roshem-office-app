@@ -3,7 +3,7 @@ const { spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
-const puppeteer = require('../../code/tests/chrome/node_modules/puppeteer-core')
+const puppeteer = require(process.env.PUPPETEER || '../../code/tests/chrome/node_modules/puppeteer-core')
 const DIST = path.resolve(__dirname, '..', process.env.ROSHEM_DIST || 'dist')
 // נתונים נפרדים, כדי שמסמכי הבדיקה לא יופיעו למשתמש ברשימת המסמכים האחרונים
 // plain – החלון כמו שהמשתמש פותח אותו. בלי זה העימוד נפתח לצד הכתיבה ובגודל 100%, כי רוב הבדיקות מודדות אותו

@@ -125,7 +125,9 @@ const differ = (a, b) => {
     const [, side, ...rest] = decodeURIComponent(new URL(req.url, 'http://x').pathname).split('/')
     if (side === 'host') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><body style="margin:0"><iframe src="/${rest[0]}/index.html" style="border:0;width:900px;height:900px"></iframe>`)
     const file = path.join(sides[side] || 'no', ...rest)
-    fs.readFile(file, (e, body) => (e ? res.writeHead(404).end() : res.writeHead(200, { 'content-type': (KINDS[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8' }).end(body)))
+    // בתוכנה המותקנת הקבצים דחוסים, כל אחד ב־gz משלו (src/host)
+    const packed = !fs.existsSync(file) && fs.existsSync(file + '.gz')
+    fs.readFile(packed ? file + '.gz' : file, (e, body) => (e ? res.writeHead(404).end() : res.writeHead(200, { 'content-type': (KINDS[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8', ...(packed ? { 'content-encoding': 'gzip' } : {}) }).end(body)))
   })
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   const url = side => `http://127.0.0.1:${server.address().port}/host/${side}`

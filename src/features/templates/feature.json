@@ -3,7 +3,8 @@
   "what": "קובצי ‎.ktlayout בתיקייה משותפת עם רושם ועם וורדקראפט",
   "tests": [
     "templates",
-    "same"
+    "same",
+    "appearance"
   ],
   "host": [
     "templates.go",

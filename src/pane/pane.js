@@ -30,7 +30,7 @@ const HOST = `http://127.0.0.1:${location.port}`
 // העימוד יושב בתוך העורך, והחלון של רושם הוא זה שמעל שניהם
 const send = message => top.postMessage(message, HOST)
 
-const settings = new Settings((text, quiet, marked) => send({ type: 'settings', text, quiet, marked }), send, document.documentElement.dataset.engine)
+const settings = new Settings((text, quiet, marked, why) => send({ type: 'settings', text, quiet, marked, ...why }), send, document.documentElement.dataset.engine)
 // לכל תצוגה חיבור ומדידות משלה, וכך המעבר ביניהן מחשב רק את מה שהשתנה בינתיים
 const ask = src => send({ type: 'image', src })
 const paged = { book: new Book(ask), reuse: {}, measure: null },
@@ -443,7 +443,11 @@ addEventListener('message', e => {
     return
   }
   if (m.type === 'settings') {
-    settings.open(m.text)
+    settings.open(m.text, !!m.undone)
+    if (m.undone) {
+      send({ type: 'template', value: settings.picked })
+      return changed(!$('form').hidden)
+    }
     for (const v of [paged, strip]) {
       if (v === paged) v.book.setLineHeight(settings.values.lh)
       v.book.title = m.title
@@ -571,6 +575,13 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ['KeyF', 'KeyH'].includes(e.code)) {
     e.preventDefault()
     return send({ type: 'find', replace: e.code === 'KeyH' })
+  }
+  // אחרי בחירה בטופס העיצוב המקלדת עוד כאן. בשדה שכותבים בו הביטול הוא של השדה
+  const undo = e.code === 'KeyZ' && !e.shiftKey,
+    writing = e.target instanceof HTMLInputElement && !['checkbox', 'radio', 'color', 'range'].includes(e.target.type)
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (undo || e.code === 'KeyY' || e.code === 'KeyZ') && !writing) {
+    e.preventDefault()
+    return send({ type: 'undo', redo: !undo })
   }
   if (e.code !== 'KeyS' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
   e.preventDefault()

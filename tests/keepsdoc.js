@@ -94,17 +94,31 @@ async function open(file, data) {
     let now = await w.save()
     ok('another color keeps the old name', now.names.includes('כתביא – עלים') && !now.names.includes('רושם – עלים'), now.names)
     ok('the same system is not added twice', await w.ed.evaluate(() => { const at = RoshemEditor.systems(), id = RoshemEditor.addSystem({ name: 'עלים', color: '#336699' }); return id === at.find(x => x.name === 'רושם – עלים').id && RoshemEditor.systems().length === at.length }))
-    // הקובץ המצורף מגיע עם "רושם – עלים", והמערכת שכאן קולטת אותו
-    const added = await w.page.evaluate(async file => {
+    const join = name => w.page.evaluate(async file => {
       const list = (await (await fetch('/api/recent')).json()).files, i = list.findIndex(f => f.name === file), d = await (await fetch(`/api/recent/${i}?path=${encodeURIComponent(list[i].path)}`, { method: 'POST' })).json()
       return RoshemHost.join([{ ...d, name: 'נוסף' }], { title: false, page: false, end: true }).then(r => r, e => e.stack)
-    }, 'edit.docx')
-    await wait(2000)
-    const joined = await w.systems()
-    ok('a joined file goes into the same systems', same(added, []) && same(joined, [['', 2], ['רושם – ענפים', 4], ['רושם – עלים', 4]]), [added, joined])
+    }, name).then(async r => (await wait(2000), r))
+    const ktav = await w.page.evaluate(() => RoshemHost.copy('ktav').then(r => JSON.parse(r.text), e => e.stack)), byName = {}
+    const count = n => { if (n.type === 'note') { const name = ktav.meta.systems.find(x => x.id === n.attrs.sys)?.name; byName[name] = (byName[name] || 0) + 1 } n.content?.forEach(count) }
+    if (ktav.doc) count(ktav.doc)
+    ok('a copy for Roshem has the same systems', byName['ענפים'] === 2 && byName['עלים'] === 2, ktav.doc ? byName : ktav)
     await edit({ name: 'שורש', color: '#336699' }); await wait(400)
     now = await w.save()
     ok('a new name is written the new way', now.names.includes('רושם – שורש') && !now.names.includes('כתביא – עלים'), now.names)
+    await w.ed.evaluate(() => RoshemEditor.editSystem(RoshemEditor.systems().find(x => x.name === 'רושם – שורש').id, { name: 'עלים', color: '#336699' })); await wait(400)
+    now = await w.save()
+    ok('and the other name can come back', now.names.includes('רושם – עלים'), now.names)
+    await s.stop()
+
+    // הקובץ המצורף בשם של היום, והמסמך בשם הישן: מערכת אחת, בשם שהיה במסמך
+    fs.writeFileSync(path.join(data, 'recent.json'), JSON.stringify([path.join(out, 'edit.docx')].map(p => ({ path: path.resolve(p), name: path.basename(p), dir: path.dirname(p), time: new Date().toISOString() }))))
+    w = await open(copy('notes-own.docx', 'joined.docx'), data)
+    const added = await join('edit.docx'), joined = await w.systems()
+    ok('a joined file goes into the same systems', same(added, []) && same(joined, [['', 2], ['רושם – ענפים', 4], ['רושם – עלים', 4]]), [added, joined])
+    now = await w.save()
+    ok('in the name that was here', now.notes.length === 12 && now.names.includes('כתביא – עלים') && !now.names.includes('רושם – עלים'), now)
+    await w.ed.evaluate(() => Asc.editor.Undo()); await wait(1200)
+    ok('one undo takes it back', same(await w.systems(), shown), await w.systems())
   } catch (e) {
     ok('run', false, e.stack)
   } finally {

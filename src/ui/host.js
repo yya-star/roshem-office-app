@@ -8,6 +8,7 @@ import { addPane } from './pane-frame.js'
 import { addExtras } from './extras.js'
 import { dates } from '../features/toolbox/window/tools.js'
 import { createAutosave } from '../features/autosave/window/autosave.js'
+import { createBackup } from '../features/autosave/window/backup.js'
 import { createJoin } from '../features/join-files/window/join.js'
 import { createTyped } from '../features/typed-notes/window/typed.js'
 import { createDesk } from '../features/notes-desk/window/desk.js'
@@ -346,7 +347,8 @@ async function ready() {
     busy: () => outside || !!saving || !!document.querySelector('dialog[open]'),
     save: () => save(false, true)
   })
-  setInterval(() => autosave.tick() || backup(), 10000)
+  setInterval(autosave.tick, 10000)
+  setInterval(backup.tick, 200)
 }
 
 let templatesNow = ''
@@ -576,6 +578,7 @@ async function save(as = false, quiet = false) {
   running = { as, quiet }
   return (saving = (async () => {
     try {
+      await backup.ended()
       const send = how => fetch(`/api/doc/${doc.id}/save${how && '?' + how}`, { method: 'POST', body: api.roshem_getFile() })
       let edits = editor.edits(),
         r = await send(as ? 'as' : '')
@@ -595,7 +598,7 @@ async function save(as = false, quiet = false) {
       outside = false
       // מה שהוקלד בזמן השמירה לא נמצא בקובץ, ולכן המסמך נשאר מסומן כלא שמור
       if (editor.edits() === edits) api.roshem_saved()
-      backedUp = edits
+      backup.kept(edits)
       showTitle()
       if (!quiet) toast('נשמר')
     } catch (e) {
@@ -607,21 +610,14 @@ async function save(as = false, quiet = false) {
 }
 window.RoshemHost = { save: () => save() }
 
-// גיבוי של מה שלא נשמר, בהפסקה בכתיבה, ולכל היותר פעם בדקה
-let backedUp = 0,
-  lastEdits = 0,
-  lastBackup = Date.now()
-async function backup(now = false) {
-  const edits = editor.edits(),
-    resting = edits === lastEdits
-  lastEdits = edits
-  if (saving || edits === backedUp || !api.roshem_isModified()) return
-  if (!now && (!resting || Date.now() - lastBackup < 60000)) return
-  lastBackup = Date.now()
-  const r = await fetch(`/api/doc/${doc.id}/draft`, { method: 'POST', body: api.roshem_getFile() }).catch(() => null)
-  if (r?.ok) backedUp = edits
-}
-window.RoshemHost.backup = () => backup(true)
+// גיבוי של מה שלא נשמר
+const backup = createBackup({
+  edits: () => editor?.edits() ?? 0,
+  modified: () => !!api?.roshem_isModified(),
+  busy: () => !!saving,
+  write: () => fetch(`/api/doc/${doc.id}/draft`, { method: 'POST', body: api.roshem_getFile() }).then(r => r.ok, () => false)
+})
+window.RoshemHost.backup = backup.force
 window.RoshemHost.mode = setMode
 window.RoshemHost.notes = openNotes
 

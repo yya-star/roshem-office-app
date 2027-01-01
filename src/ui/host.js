@@ -557,7 +557,9 @@ function keys(e) {
 }
 addEventListener('keydown', keys, true)
 
-let saving = null,
+let marked = '', // הגדרות העימוד עם הגרסה של המנוע, כמו שהחלונית שלחה
+  stamped = false,
+  saving = null,
   outside = false // תוכנה אחרת שינתה את הקובץ, והמשתמש עוד לא החליט: השמירה האוטומטית ממתינה
 async function askOutside() {
   const box = $('outside')
@@ -579,6 +581,11 @@ async function save(as = false, quiet = false) {
   return (saving = (async () => {
     try {
       await backup.ended()
+      // הגרסה של מנוע העימוד נרשמת רק בשמירה שביקשו, ומכאן היא חלק מהמסמך
+      if (!quiet && marked) {
+        stamped = true
+        editor.setSettings(marked, true)
+      }
       const send = how => fetch(`/api/doc/${doc.id}/save${how && '?' + how}`, { method: 'POST', body: api.roshem_getFile() })
       let edits = editor.edits(),
         r = await send(as ? 'as' : '')
@@ -656,7 +663,10 @@ addEventListener('message', async e => {
     if (r.ok) toPane({ type: 'image', src: m.src, blob: await r.blob() })
   } else if (m.type === 'save') {
     if (editor) save()
-  } else if (m.type === 'settings') editor?.setSettings(m.text, m.quiet)
+  } else if (m.type === 'settings') {
+    marked = m.marked
+    editor?.setSettings(stamped ? marked : m.text, m.quiet)
+  }
   else if (m.type === 'close') setMode('write')
   else if (m.type === 'toggle') toggle(m.mode)
   else if (m.type === 'form') {

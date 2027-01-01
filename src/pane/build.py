@@ -92,8 +92,10 @@ for f in OWN:
     to = out / f.relative_to(src)
     to.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(f, to)
+# הגרסה של מנוע העימוד. היא נרשמת במסמך שנשמר
+engine = (src.parent / 'ENGINE.txt').read_text(encoding='utf-8').split()[0].removeprefix('v')
 for page in OWN:
     if page.suffix != '.html':
         continue
-    (out / page.name).write_text(page.read_text(encoding='utf-8').replace('{{IMPORTS}}', json.dumps({'imports': imports})), encoding='utf-8')
+    (out / page.name).write_text(page.read_text(encoding='utf-8').replace('{{IMPORTS}}', json.dumps({'imports': imports})).replace('{{ENGINE}}', engine), encoding='utf-8')
 print(len(found), 'modules', sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) // 1024, 'KB')

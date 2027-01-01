@@ -28,7 +28,7 @@ const HOST = `http://127.0.0.1:${location.port}`
 // העימוד יושב בתוך העורך, והחלון של רושם הוא זה שמעל שניהם
 const send = message => top.postMessage(message, HOST)
 
-const settings = new Settings((text, quiet) => send({ type: 'settings', text, quiet }), send)
+const settings = new Settings((text, quiet, marked) => send({ type: 'settings', text, quiet, marked }), send, document.documentElement.dataset.engine)
 // לכל תצוגה חיבור ומדידות משלה, וכך המעבר ביניהן מחשב רק את מה שהשתנה בינתיים
 const ask = src => send({ type: 'image', src })
 const paged = { book: new Book(ask), reuse: {}, measure: null },

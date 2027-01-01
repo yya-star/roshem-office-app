@@ -125,9 +125,14 @@ const clean = v => {
 }
 
 export class Settings {
-  /** @param {(text: string, quiet: boolean) => void} store שמירה במסמך @param {(message: any) => void} send אל החלון של התוכנה */
-  constructor(store, send) {
+  /** @param {(text: string, quiet: boolean, marked: string) => void} store שמירה במסמך. marked – אותו טקסט עם הגרסה של המנוע, למסמך שהמשתמש שומר
+   * @param {(message: any) => void} send אל החלון של התוכנה @param {string} [engine] הגרסה של מנוע העימוד */
+  constructor(store, send, engine = '') {
     this.store = store
+    this.engine = engine
+    // מה שגרסה אחרת רשמה במסמך ולא מוכר כאן, וגם הגרסה של המנוע. שייך למסמך הזה בלבד, ולכן לא נכנס ל־values:
+    // משם הוא היה עובר להעדפות, לתבניות ולמסמכים אחרים
+    this.foreign = {}
     this.library = new Library(send)
     this.recall()
   }
@@ -140,14 +145,23 @@ export class Settings {
   /** ההגדרות של המסמך שנפתח; מסמך בלי הגדרות מקבל את האחרונות */
   open(text) {
     const own = parse(text)
-    if (own) this.values = clean(own)
-    else this.save(true)
+    this.foreign = Object.fromEntries(Object.entries(own || {}).filter(([k]) => !Object.hasOwn(DEFAULTS, k)))
+    if (!own) return this.save(true)
+    this.values = clean(own)
+    // הרשומה כמו שהיא בקובץ: שמירה של מסמך שההגדרות שלו לא השתנו רק מוסיפה את הגרסה
+    this.store(text, true, this.marked(own, text))
   }
 
   save(quiet = false) {
     const text = JSON.stringify(this.values)
     if (!quiet) setPref(KEY, text)
-    this.store(text, quiet)
+    const all = { ...this.values, ...this.foreign }
+    this.store(JSON.stringify(all), quiet, this.marked(all))
+  }
+
+  /** סימון שכבר יש במסמך נשאר, גם של מנוע שאין כאן */
+  marked(record, text = JSON.stringify(record)) {
+    return 'engine' in record || !this.engine ? text : JSON.stringify({ ...record, engine: this.engine })
   }
 
   set(k, v) {

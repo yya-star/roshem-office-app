@@ -43,6 +43,7 @@
   "review": { "args": ["review.docx", "@out"] },
   "tables": { "args": ["tables.docx", "foreign/ruled.docx", "@out"] },
   "exeversion": { "args": [] },
+  "appearance": { "args": ["@out"] },
   "sharedcopy": { "args": ["@out"] },
   "findwild": { "args": ["clean.docx", "@out"] },
   "sharedfind": { "args": ["@out"] },

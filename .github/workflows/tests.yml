@@ -96,6 +96,11 @@ jobs:
           name: editor
           path: dist/editors
 
+      - name: החלונית שפורסמה, להשוואה של מראה העמודים
+        run: |
+          Copy-Item dist\pane "$env:RUNNER_TEMP\released-pane" -Recurse
+          "ROSHEM_RELEASED=$env:RUNNER_TEMP\released-pane" >> $env:GITHUB_ENV
+
       - name: החלונית, הממשק והמפעיל מהענף
         run: python build.py pane host
 

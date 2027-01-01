@@ -126,7 +126,17 @@ function load(id) {
       toast('שגיאה בעורך: ' + (e.data?.errorDescription || e.data?.errorCode))
     } }
   })
-  reloadIfBroken(document.querySelector('#writing iframe'), () => !!api?.isDocumentModified())
+  reloadIfBroken(document.querySelector('#writing iframe'), () => !!api?.isDocumentModified(), closed)
+}
+/** העורך לוקח את המקלדת כשהוא נטען, ויש פעמים שהדפדפן משאיר אותה אצלו גם כשהוא inert. לכן גם ההקלדה עצמה נעצרת
+ * @param {Window} win */
+function closed(win) {
+  const stop = e => {
+    if (!$('work').inert) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  }
+  for (const type of ['keydown', 'keypress', 'beforeinput', 'input', 'compositionstart', 'paste', 'drop']) win.addEventListener(type, stop, true)
 }
 let reserved = null
 const reserve = () => (reserved ||= read('/api/slot', { method: 'POST' }).then(({ id }) => load(id)))
@@ -168,7 +178,6 @@ async function open(address, preset = '') {
       left = true
       // עד שהדף החדש מגיע עוד רואים את המסמך הקודם, ומה שהיה נכתב בו היה נעלם
       $('work').inert = true
-      document.querySelector('#writing iframe').blur()
       location.href = '/?doc=' + d.id + (preset && '&new=' + preset)
     } else await show(d, preset)
   } finally {

@@ -57,6 +57,16 @@ const recent = (s, at) => fs.writeFileSync(path.join(s.data, 'recent.json'), JSO
   const before = { plain: true, before: hold }
   await on('a file', [file, before], page => early(page, 'a file'))
 
+  // יש פעמים שהדפדפן משאיר את המקלדת אצל העורך גם כשהוא inert. כאן inert הוא רק סימן, בלי ההשפעה שלו
+  const loose = async page => {
+    await hold(page)
+    await page.evaluateOnNewDocument(() => {
+      const marks = new WeakMap()
+      Object.defineProperty(HTMLElement.prototype, 'inert', { get() { return !!marks.get(this) }, set(v) { marks.set(this, v) } })
+    })
+  }
+  await on('an editor that keeps the keyboard', [file, { plain: true, before: loose }], page => early(page, 'an editor that keeps the keyboard'))
+
   await on('from the start screen', [null, before], async (page, s) => {
     recent(s, path.resolve(file))
     await page.reload()

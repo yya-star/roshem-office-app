@@ -17,8 +17,14 @@ const CASES = [
   ['English', 'In the days', '', false, true],
   ['English in Hebrew', 'ויהי בימי the days', '', false, false],
   ['end of a note', 'פירוש המילים', '', true, false],
-  ['middle of a note', 'פירוש', 'המילים', true, false]
+  ['middle of a note', 'פירוש', 'המילים', true, false],
+  // השורה צמודה לשמאל: אין בה מקום לרווח, והסמן יוצא מעט מהקצה
+  ['aligned to the left', 'ויהי בימי שפוט', '', false, false, 'left'],
+  // שורה מלאה עד הקצה: מילה אחת בכל רוחב הטור
+  ['a full line', 'FULL', '', false, false],
+  ['a full line in a note', 'FULL', '', true, false]
 ]
+const EDGE = /^(aligned|a full)/
 
 ;(async () => {
   let bad = 0
@@ -52,9 +58,10 @@ const CASES = [
     for (const flow of [false, true]) {
       await to({ type: 'mode', full: true, flow })
       await to({ type: 'notes', open: true })
-      for (const [name, before, after, inNote, ltr] of CASES) {
+      for (const [name, written, after, inNote, ltr, align = 'justify'] of CASES) {
+        let before = written
         const block = text => ({
-          kind: 'p', id: 'p1', rtl: !ltr, align: 'justify', level: 0,
+          kind: 'p', id: 'p1', rtl: !ltr, align, level: 0,
           runs: inNote ? [run('בראשית ברא'), { note: 'n1', sys: 's1', runs: text ? [run(text)] : [] }, run(' אלהים')] : text ? [run(text)] : []
         })
         const show = async (text, whole) => {
@@ -74,13 +81,26 @@ const CASES = [
           await new Promise(done => setTimeout(done, 60))
           return [await pane.evaluate(() => window.now), await measure()]
         }
+        const limits = () => pane.evaluate(id => { const C = RoshemPane.cursor, h = C.hosts(id).at(-1), l = h.closest('.ln') || h.querySelector('.ln:last-child') || h, r = l.getBoundingClientRect(), c = C.caret.getBoundingClientRect(); return [r.left, r.right, c.height, c.left, C.scroll.scrollWidth] }, inNote ? 'n1' : 'p1')
+        if (before === 'FULL') {
+          // כמעט כל הרוחב לפי המידה של אות אחת, ואז אות אחר אות עד שהבאה כבר יורדת לשורה חדשה
+          const [, a] = await show('ויהי ו', true), [, b] = await show('ויהי וו', true), [edge] = await limits()
+          before = 'ויהי ' + 'ו'.repeat(Math.floor((b.x - edge) / (a.x - b.x)) - 1)
+          // ההערה נמדדת מתחתית העמוד, ולכן ירידת שורה נראית ברוחב ולא בגובה
+          for (let next = before, x = Infinity; ; before = next) {
+            const [, at] = await show((next += 'ו'), true)
+            if (at.x > x) break
+            x = at.x
+          }
+        }
         const [, base] = await show(before, true),
+          wide = (await limits())[4],
           way = ltr ? 1 : -1,
           mixed = !ltr && /[a-z]$/.test(before), // הסמן עובר אל הצד השני של המילה
           moves = []
         let from = base
         // רווחים כפולים באמצע שורה מודפסים כאחד, ולכן שם נבדק רק הראשון
-        for (const n of after ? [1] : [1, 2, 3]) {
+        for (const n of after ? [1] : EDGE.test(name) ? [1, 2] : [1, 2, 3]) {
           const text = before + ' '.repeat(n)
           const steps = await show(text, false)
           moves.push(steps.map(p => (p.hidden || Math.abs(p.y - from.y) > 3 ? NaN : Math.round((p.x - from.x) * way * 10) / 10)))
@@ -92,12 +112,26 @@ const CASES = [
           erased = Math.round((from.x - back.x) * way * 10) / 10
         ok(`${flow ? 'flow' : 'page'}: ${name}`, moves.flat().slice(before ? 0 : 1).every(d => d > 1.5) && (!mixed || moves[0].every(d => d > 20)) && erased > 1.5, JSON.stringify({ moves, erased }))
         if (after) continue
-        // הרבה רווחים: הסמן נעצר בקצה השורה ולא יוצא ממנה
+        // הרבה רווחים: הסמן יוצא מקצה השורה לכל היותר בחצי הגובה שלו, והעמוד לא מתרחב
         const [, far] = await show(before + ' '.repeat(300), false),
-          box = await pane.evaluate(id => { const C = RoshemPane.cursor, r = (C.hosts(id).at(-1).closest('.ln') || C.hosts(id).at(-1)).getBoundingClientRect(); return [r.left, r.right] }, inNote ? 'n1' : 'p1')
-        ok(`${flow ? 'flow' : 'page'}: ${name}, up to the edge`, far.x >= box[0] - 2 && far.x <= box[1] + 2, JSON.stringify([far.x, box]))
+          [left, right, height, , now] = await limits()
+        ok(`${flow ? 'flow' : 'page'}: ${name}, up to the edge`, far.x >= left - 2 - height / 2 && far.x <= right + 2 + height / 2 && now === wide, JSON.stringify([far.x, left, right, height, wide, now]))
       }
     }
+    // שני טורים: הסמן שיצא מהטור הימני לא מגיע אל השמאלי
+    await to({ type: 'mode', full: true, flow: false })
+    const was = await last(), words = long + ' ' + long, unit = long.length + 300
+    await pane.evaluate(() => { RoshemPane.settings.values.cols = 2 })
+    const par = (id, text, align = 'justify') => [{ kind: 'p', id, rtl: true, align, level: 0, runs: [run(text)] }]
+    await to({ type: 'document', data: { whole: true, order: ['p1', 'p2', 'p3'], flow: false, edits: 1, heads: [], page: null, systems: [], base: { font: 'David', size: 12, line: 1, after: 0 }, blocks: { p1: par('p1', long + ' '.repeat(300), 'left'), p2: par('p2', words), p3: par('p3', words + ' ' + words) } } })
+    await to({ type: 'caret', id: 'p1', sel: { anchor: { id: 'p1', unit }, head: { id: 'p1', unit } } })
+    await laid(was); await new Promise(done => setTimeout(done, 300))
+    const [x, near, own] = await pane.evaluate(() => {
+      const box = e => e.getBoundingClientRect(), mine = box(RoshemPane.cursor.hosts('p1').at(-1).closest('.ln') || RoshemPane.cursor.hosts('p1').at(-1))
+      const others = [...document.querySelectorAll('#pages .ln')].map(box).filter(r => r.right < mine.left)
+      return [box(document.querySelector('#cursor i')).left, Math.max(...others.map(r => r.right)), mine.left]
+    })
+    ok('two columns: out of the line, and not into the next column', x < own && x > near + 2, JSON.stringify([x, near, own]))
   } catch (e) {
     ok('run', false, e.stack)
   } finally {

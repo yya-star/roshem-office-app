@@ -195,8 +195,9 @@ export class Cursor {
         r = text.getBoundingClientRect()
         side = way
       }
-      // בקצה השורה הסמן נעצר, ולא יוצא אל השוליים או אל הטור שליד
-      const x = side > 0 ? Math.max(r.right, Math.min(edge.right, r.right + gap)) : Math.min(r.left, Math.max(edge.left, r.left - gap))
+      // בשורה מלאה, או כשהטקסט צמוד לקצה, הסמן יוצא ממנו מעט, כדי שיראו שהרווח נכתב. לא יותר מחצי גובה השורה: שם השוליים או הטור שליד
+      const out = r.height / 2,
+        x = side > 0 ? Math.max(r.right, Math.min(edge.right + out, r.right + gap)) : Math.min(r.left, Math.max(edge.left - out, r.left - gap))
       return { x, top, bottom, line }
     }
     if (start) return start // רק רווחים לפני האות הראשונה

@@ -7,6 +7,7 @@
 import io
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -110,20 +111,43 @@ def engine():
     return target / 'source'
 
 
+def imported(out):
+    """ייבוא של קובץ שאינו בבנייה נראה בחלון כדף ריק, ולכן הוא עוצר אותה"""
+    missing = []
+    for f in sorted(out.rglob('*.js')):
+        name = f.relative_to(out).as_posix()
+        for m in re.finditer(r"""(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*)(['"])((?:\.|roshem/)[^'"\n]+)\1""", f.read_text(encoding='utf-8'), re.M):
+            path = m[2] if m[2].startswith('roshem/') else posixpath.normpath(posixpath.join(posixpath.dirname(name), m[2]))
+            if not (out / path).exists():
+                missing.append(f'{out.name}/{name}: {m[2]}')
+    if missing:
+        sys.exit('missing imports:\n' + '\n'.join(missing))
+
+
+def shared():
+    """העותק של הספרייה המשותפת זהה למה שנלקח מרושם"""
+    subprocess.run([sys.executable, str(ROOT / 'take-shared.py'), 'check', str(SRC / 'shared/lib'), str(ROOT / 'tests/shared')], check=True)
+
+
 def pane():
+    shared()
     subprocess.run([sys.executable, str(SRC / 'pane/build.py'), str(engine()), str(DIST / 'pane')], check=True)
     # דפים, עיצוב וסמל בראש התיקייה; הקוד באותו מבנה כמו במקור, ולכן הייבוא בין הקבצים עובד בלי שינוי
     out = DIST / 'ui'
     if out.exists():
         shutil.rmtree(out)
     for d in (SRC / 'ui', SRC / 'shared', *sorted(SRC.glob('features/*/window'))):
-        for f in sorted(d.iterdir()):
+        for f in sorted(d.rglob('*')):
+            # רישום העותק של הספרייה המשותפת שייך למקור ולא לתוכנה
+            if not f.is_file() or f.name == 'LOCK.json':
+                continue
             to = out / f.relative_to(SRC) if f.suffix == '.js' else out / f.name
             to.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, to)
     # החלונית עומדת בכתובת משלה, ולכן יש בה עותק
     for d in ('ui', 'pane'):
         picker(DIST / d / 'picker')
+        imported(DIST / d)
 
 
 def picker(out):
@@ -168,7 +192,7 @@ def source():
     name = f'Roshem-Office-source-{release()}'
     engine()
     with zipfile.ZipFile(ROOT / f'{name}.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-        for f in ('README-SOURCE.md', 'VERSION', 'TAG.txt', 'ENGINE.txt', 'build.py', 'check.py', 'docs/FEATURES.md'):
+        for f in ('README-SOURCE.md', 'VERSION', 'TAG.txt', 'ENGINE.txt', 'build.py', 'check.py', 'take-shared.py', 'docs/FEATURES.md'):
             z.write(ROOT / f, f'{name}/{f}')
         z.write(ROOT / 'app/LICENSE.txt', f'{name}/LICENSE.txt')
         z.write(DIST / 'NOTICE.txt', f'{name}/NOTICE.txt')

@@ -13,7 +13,7 @@ from pathlib import Path
 here, code, out = Path(__file__).resolve().parent, Path(sys.argv[1]), Path(sys.argv[2])
 src = here.parent
 # הקבצים שלנו נשמרים באותו מבנה תיקיות כמו במקור, ולכן הייבוא ביניהם עובד בלי שינוי
-OWN = [f for d in (here, src / 'shared', *sorted(src.glob('features/*/pane'))) for f in sorted(d.iterdir()) if f.is_file()]
+OWN = [f for d in (here, src / 'shared', *sorted(src.glob('features/*/pane'))) for f in sorted(d.rglob('*')) if f.is_file() and '__pycache__' not in f.parts]
 ENTRIES = ['layout/choose.js', 'ui/pages/linepages.js']
 STYLES = ['01-base', '03-editor', '04-pages', '05-pagewrite', '44-lines-engine']
 # כללים של עמודים מעומדים יש גם בקובצי עיצוב של הממשק. משם נלקחים רק הם
@@ -42,12 +42,14 @@ def collect(text):
 def visit(name):
     if name in found:
         return
-    text = found[name] = (code / 'src' / name).read_text(encoding='utf-8')
+    file = code / 'src' / name
+    if not file.exists():
+        sys.exit(f'missing import in the layout engine: {name}')
+    text = found[name] = file.read_text(encoding='utf-8')
     for m in re.finditer(r"""(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]""", text):
         if m[1].startswith('.'):
             path = posixpath.normpath(posixpath.join(posixpath.dirname(name), m[1]))
-            if (code / 'src' / path).exists():
-                visit(path)
+            visit(path)
     collect(text)
 
 

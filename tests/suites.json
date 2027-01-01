@@ -42,6 +42,7 @@
   "commentary": { "args": ["feat12.docx", "@out"] },
   "review": { "args": ["review.docx", "@out"] },
   "tables": { "args": ["tables.docx", "foreign/ruled.docx", "@out"] },
+  "sharedcopy": { "args": ["@out"] },
   "formalone": { "args": [] },
   "design": { "args": ["clean.docx", "@out"] },
   "replace": { "args": ["feat12.docx", "other/objects.docx"] },

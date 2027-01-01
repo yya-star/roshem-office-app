@@ -4,6 +4,7 @@
     python check.py          בדיקה בלבד
     python check.py --write  גם כותב את הקטלוג
 """
+import importlib.util
 import json
 import posixpath
 import re
@@ -61,6 +62,13 @@ for f in code:
             bad.append(f'{name}: חסר "{other}" ב־uses')
     if layer == 'editor' and topic and f"../{name}" not in (SRC / 'addon/configs/word.json').read_text(encoding='utf-8'):
         bad.append(f'{name}: לא רשום ב־addon/configs/word.json')
+
+# העותקים של הספרייה המשותפת נעולים: מתקנים אותם ברושם, ולוקחים שוב
+take = importlib.util.spec_from_file_location('take_shared', ROOT / 'take-shared.py')
+tool = importlib.util.module_from_spec(take)
+take.loader.exec_module(tool)
+for folder in ('src/shared/lib', 'tests/shared'):
+    bad += [f'{folder}: {x}' for x in tool.problems(ROOT / folder)]
 
 for f in sorted((ROOT / 'tests').glob('*.js')):
     if f.stem not in {t.get('file', n) for n, t in suites.items()} and f.stem not in ('run', 'drive', 'native', 'places', 'rects', 'look', 'form', 'open', 'probe', 'speed', 'start', 'tour', 'typing', 'close', 'winprint', 'two'):

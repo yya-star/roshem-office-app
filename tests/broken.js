@@ -1,12 +1,15 @@
 // node broken.js [קובץ]: קובץ של העורך שלא נטען בפעם הראשונה – הדף נטען שוב, והכתיבה עובדת
 const { start } = require('./drive')
+const cut = async (page, which) => {
+  page.on('request', r => (which(r.url().split('?')[0]) ? r.abort('failed') : r.continue()))
+  await page.setRequestInterception(true)
+}
 ;(async () => {
   for (const file of process.argv[2] ? [process.argv[2]] : ['main/code.js', 'main/app.js', 'sdk-all.js']) {
-    const s = await start(null), { page } = s
+    // לפני שהחלון נפתח: בקשה שיוצאת אחרי שהעצירה הופעלה ולפני שיש מי שעונה לה לא נענית לעולם, והחלון נשאר ריק
+    let left = 1, hit = 0
+    const s = await start(null, { before: page => cut(page, url => url.endsWith(file) && left && (left--, ++hit)) }), { page } = s
     try {
-      let left = 1, hit = 0
-      await page.setRequestInterception(true)
-      page.on('request', r => (left && r.url().split('?')[0].endsWith(file) ? (left--, hit++, r.abort('failed')) : r.continue()))
       await page.waitForSelector('#new', { visible: true })
       // העורך נטען כבר במסך הפתיחה, ולכן גם הטעינה החוזרת של הדף קורית שם, והמסך חוזר כמו שהיה
       await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.WordControl, { timeout: 25000 })

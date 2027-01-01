@@ -11,6 +11,7 @@
 			"word/cursor.js",
 			"../features/note-systems/editor/beside.js",
 			"word/text.js",
+			"word/direction.js",
 			"word/theme.js",
 			"../features/toolbox/editor/smart.js",
 			"../features/page-polish/editor/marks.js",

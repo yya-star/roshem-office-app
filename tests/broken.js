@@ -1,12 +1,15 @@
 // node broken.js [קובץ]: קובץ של העורך שלא נטען בפעם הראשונה – הדף נטען שוב, והכתיבה עובדת
 const { start } = require('./drive')
+const cut = async (page, which) => {
+  page.on('request', r => (which(r.url().split('?')[0]) ? r.abort('failed') : r.continue()))
+  await page.setRequestInterception(true)
+}
 ;(async () => {
   for (const file of process.argv[2] ? [process.argv[2]] : ['main/code.js', 'main/app.js', 'sdk-all.js']) {
-    const s = await start(null), { page } = s
+    // לפני שהחלון נפתח: בקשה שיוצאת אחרי שהעצירה הופעלה ולפני שיש מי שעונה לה לא נענית לעולם, והחלון נשאר ריק
+    let left = 1, hit = 0
+    const s = await start(null, { before: page => cut(page, url => url.endsWith(file) && left && (left--, ++hit)) }), { page } = s
     try {
-      let left = 1, hit = 0
-      await page.setRequestInterception(true)
-      page.on('request', r => (left && r.url().split('?')[0].endsWith(file) ? (left--, hit++, r.abort('failed')) : r.continue()))
       await page.waitForSelector('#new', { visible: true })
       // העורך נטען כבר במסך הפתיחה, ולכן גם הטעינה החוזרת של הדף קורית שם, והמסך חוזר כמו שהיה
       await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.WordControl, { timeout: 25000 })
@@ -26,4 +29,27 @@ const { start } = require('./drive')
       console.log((hit && /שלום/.test(text) ? 'ok   ' : 'FAIL ') + file, 'failed', hit, 'reloads', times)
     } catch (e) { console.log('FAIL ' + file, e.message.slice(0, 200)) } finally { await s.stop() }
   }
+  if (process.argv[2]) return
+  // קבצים של החלון עצמו: החלון נפתח אחרי ניסיון חוזר, וחיבור חדש נפתח בו
+  for (const file of ['/ui/host.js', '/shared/prefs.js', '/window/presets.js', '/documents/api.js', '/host.css']) {
+    let left = 1
+    const s = await start(null, { plain: true, before: page => cut(page, url => url.endsWith(file) && left && left--) }), { page } = s
+    try {
+      await page.waitForSelector('#new', { visible: true, timeout: 15000 })
+      await page.waitForFunction(() => document.querySelector('#writing iframe') && getComputedStyle(document.getElementById('start')).position === 'fixed', { timeout: 15000 })
+      await page.click('#new')
+      await page.waitForFunction(() => document.querySelector('#writing iframe')?.contentWindow?.Asc?.editor?.isDocumentLoadComplete && !document.getElementById('work').inert, { timeout: 25000 })
+      console.log((left ? 'FAIL ' : 'ok   ') + file)
+    } catch (e) { console.log('FAIL ' + file, e.message.slice(0, 200)) } finally { await s.stop() }
+  }
+  // קובץ שלא נטען גם בניסיונות החוזרים: הודעה במקום חלון ריק, והכפתור שבה עובד
+  let off = true
+  const s = await start(null, { plain: true, before: page => cut(page, url => off && url.endsWith('/shared/prefs.js')) }), { page } = s
+  try {
+    await page.waitForSelector('#broken', { visible: true, timeout: 15000 })
+    off = false
+    await page.click('#again')
+    await page.waitForSelector('#new', { visible: true, timeout: 15000 })
+    console.log((await page.$eval('#broken', x => x.hidden)) ? 'ok   message' : 'FAIL message')
+  } catch (e) { console.log('FAIL message', e.message.slice(0, 200)) } finally { await s.stop() }
 })()

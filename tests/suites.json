@@ -44,6 +44,7 @@
   "tables": { "args": ["tables.docx", "foreign/ruled.docx", "@out"] },
   "exeversion": { "args": [] },
   "sharedcopy": { "args": ["@out"] },
+  "findwild": { "args": ["clean.docx", "@out"] },
   "sharedfind": { "args": ["@out"] },
   "formalone": { "args": [] },
   "design": { "args": ["clean.docx", "@out"] },

@@ -4,7 +4,8 @@
   "tests": [
     "extras",
     "replace",
-    "sharedfind"
+    "sharedfind",
+    "findwild"
   ],
   "host": [],
   "uses": []

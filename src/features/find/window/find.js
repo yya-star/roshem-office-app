@@ -2,7 +2,7 @@
 // חיפוש והחלפה, בסרגל הצד של העורך במקום החיפוש שלו
 import { pref, setPref } from '../../../shared/prefs.js'
 import { builder, select } from '../../../shared/dom.js'
-import { FIND_SPECIALS, REPLACE_SPECIALS, search, invalid, active, replaceEdits, lengthAfter } from './match.js'
+import { FIND_SPECIALS, REPLACE_SPECIALS, PatternError, isWild, search, invalid, active, replaceEdits, lengthAfter } from './match.js'
 
 const SHOWN = 200 // תוצאות ברשימה
 const MARKED = 3000 // תוצאות שמסומנות על הדף
@@ -15,7 +15,7 @@ export function createFind(frame, on) {
   const el = builder(frame.document),
     { editor } = on
   const kept = JSON.parse(pref('roshem-find') || 'null') || {}
-  const o = { nikud: true, punct: false, finals: false, word: false, cs: false, regex: false, ...kept, where: '', fmt: {} }
+  const o = { nikud: true, punct: false, finals: false, word: false, cs: false, prefix: false, suffix: false, space: false, forms: false, sounds: false, wild: false, controls: false, regex: false, ...kept, where: '', fmt: {} }
   const look = {} // העיצוב שההחלפה נותנת
   let hits = [],
     cur = -1,
@@ -43,6 +43,7 @@ export function createFind(frame, on) {
     s.addEventListener('change', () => {
       const code = s.value
       s.value = ''
+      if (list === FIND_SPECIALS && isWild(code) && !o.wild) turn('wild', true)
       input.setRangeText(code, input.selectionStart, input.selectionEnd, 'end')
       input.focus()
       input.dispatchEvent(new frame.Event('input'))
@@ -50,13 +51,30 @@ export function createFind(frame, on) {
     return s
   }
   const button = (text, title, act, more = {}) => el('button', { type: 'button', class: 'rf-btn', title, onclick: act, ...more }, text)
+  const ticks = {}
   const tick = (key, text, title) =>
-    el('label', { class: 'rf-tick', title }, el('input', { type: 'checkbox', checked: o[key], onchange: e => {
-      o[key] = e.target.checked
-      const { where, fmt, ...keep } = o
-      setPref('roshem-find', JSON.stringify(keep))
+    el('label', { class: 'rf-tick', title }, (ticks[key] = el('input', { type: 'checkbox', onchange: e => {
+      turn(key, e.target.checked)
       run()
-    } }), text)
+    } })), text)
+  function turn(key, on) {
+    o[key] = on
+    // שתי שפות של תבניות, ורק אחת מהן פועלת
+    if (on && key === 'wild') o.regex = false
+    if (on && key === 'regex') o.wild = false
+    shownTicks()
+    const { where, fmt, ...keep } = o
+    setPref('roshem-find', JSON.stringify(keep))
+  }
+  /** מה שלא פועל בתבנית או בביטוי רגולרי אי אפשר לסמן */
+  function shownTicks() {
+    for (const k in ticks) {
+      ticks[k].checked = o[k]
+      ticks[k].disabled = (o.wild && !['nikud', 'wild', 'controls', 'regex'].includes(k)) || (o.regex && !['word', 'cs', 'wild', 'regex'].includes(k))
+    }
+    // סימני התבנית מתהפכים בשדה מימין לשמאל, וקשה לקרוא את הסדר שלהם
+    for (const input of [q, r]) input.dir = o.wild ? 'ltr' : 'auto'
+  }
 
   const count = el('span', { class: 'rf-count', role: 'status' }),
     list = el('div', { class: 'rf-list' }),
@@ -94,6 +112,13 @@ export function createFind(frame, on) {
       tick('finals', 'סופיות כרגילות', 'מלך ימצא גם מלכ, ולהפך'),
       tick('word', 'מילה שלמה'),
       tick('cs', 'רישיות באנגלית'),
+      tick('prefix', 'תחילת מילה'),
+      tick('suffix', 'סוף מילה'),
+      tick('space', 'התעלמות מרווחים'),
+      tick('forms', 'כל צורות המילה', 'עם אותיות השימוש והסיומות, לפי כללים: תורה – התורה, תורתו, תורות'),
+      tick('sounds', 'נשמע דומה', 'אותיות שנשמעות אותו דבר: א–ע, ט–ת, כ–ק, ס–ש. במילים באנגלית – לפי הצליל'),
+      tick('controls', 'תווי כיווניות', 'כשלא מסומן, סימני כיוון נסתרים בטקסט לא מפריעים לחיפוש'),
+      tick('wild', 'תווים כלליים', 'תבנית כמו ב־Word: ? * [א-ת] {2,} @ < > ( )'),
       tick('regex', 'ביטוי רגולרי', 'למשל: סימן [א-ת]+')
     ),
     el('div', { class: 'rf-row rf-bar' }, count, button('▲', 'הקודם (Shift+Enter)', () => step(-1)), button('▼', 'הבא (Enter)', () => step(1))),
@@ -108,6 +133,7 @@ export function createFind(frame, on) {
     tabs.forEach((t, i) => t.setAttribute('aria-selected', String(!!i === show)))
   }
   setReplace(false)
+  shownTicks()
 
   const shownFormat = () => {
     formatButton.setAttribute('aria-expanded', String(!format.hidden))
@@ -175,10 +201,17 @@ export function createFind(frame, on) {
     clearTimeout(timer)
     if (!open) return
     places()
-    const wrong = invalid(q.value, o)
-    q.setAttribute('aria-invalid', String(!!wrong))
+    let wrong = invalid(q.value, o)
     const blocks = on.texts(active(o.fmt))
-    hits = wrong ? [] : search(blocks, q.value, o)
+    try {
+      hits = wrong ? [] : search(blocks, q.value, o)
+    } catch (e) {
+      // תבנית שהחיפוש שלה ארוך מדי נעצרת עם הסבר
+      if (!(e instanceof PatternError)) throw e
+      hits = []
+      wrong = e.message
+    }
+    q.setAttribute('aria-invalid', String(!!wrong))
     cur = hits.length ? nearest(blocks) : -1
     paint(wrong)
     const marks = hits.slice(0, MARKED)

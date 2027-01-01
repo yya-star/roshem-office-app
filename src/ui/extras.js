@@ -32,6 +32,7 @@ const STYLE = `
 .rf-format { display: flex; flex-direction: column; gap: 5px; padding: 8px; background: #f5f7fa; border-radius: 5px; }
 .rf-format small { color: #666; }
 .rf-format .rf-row > select { flex: 1 1 0; padding: 2px 3px; }
+.rf-saved .rf-name { height: auto; min-height: 28px; overflow-wrap: anywhere; }
 .rf-form { display: flex; flex-direction: column; gap: 6px; }
 .rf-form h4 { margin: 6px 0 0; font-size: 12px; color: #555; border-bottom: 1px solid #e6e8eb; padding-bottom: 3px; }
 .rf-scope { margin: 0; padding: 5px 8px; background: #f3f5f8; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

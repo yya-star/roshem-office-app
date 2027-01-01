@@ -36,6 +36,7 @@ const NEWER = ' (נשמר בגרסה חדשה יותר)'
     ok('the list opens', await toggle())
     const wanted = given.filter(f => f.state !== 'skip').map(f => f.item.name + (f.state === 'newer' ? NEWER + '!' : '')).sort((a, b) => a.localeCompare(b, 'he'))
     ok('what Roshem saved is here, and only what is known', same([...(await names())].sort((a, b) => a.localeCompare(b, 'he')), wanted), [await names(), wanted])
+    ok('nothing else is written there', !/null|undefined/.test(await ed.evaluate(() => document.querySelector('.rf-saved').textContent)))
     await page.screenshot({ path: path.join(out, 'savedsearch.png') })
     await tick('סוף מילה', true)
     await load('ענף ועלה')

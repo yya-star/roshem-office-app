@@ -9,6 +9,7 @@ import { PARTS } from '../features/design-form/pane/parts.js'
 import { Cursor } from './cursor.js'
 import { pageHeads } from './heads.js'
 import { imposeBooklet } from '../features/print/pane/booklet.js'
+import { askUnseen } from '../features/print/pane/ask.js'
 import { pressSheets, pressMargin } from '../features/print/pane/press.js'
 import { markLoose, clearLoose } from '../features/page-polish/pane/loose.js'
 import { pageLabel } from 'roshem/layout/engine/pages.js'
@@ -317,15 +318,29 @@ const settled = async () => {
   do await new Promise(done => setTimeout(done, 30))
   while (running || again)
 }
-const printPages = async () => {
+/** העימוד מוכן להדפסה, ואם משהו לא יופיע בה – המשתמש אישר */
+const readyToPrint = async () => {
   await settled()
-  if (!result) return
+  if (!result) return false
+  // בתצוגה הרציפה אין עמודים
+  const pages = book.unseen().map(at => {
+    const to = flow ? null : book.toNode(at)
+    return (to && result.pageOf(to.id, to.pos)) ?? null
+  })
+  if (!pages.length) return true
+  const answer = await askUnseen(pages)
+  if (answer !== null) send({ type: 'asked' })
+  if (!answer) return false
+  await settled()
+  return !!result
+}
+const printPages = async () => {
+  if (!(await readyToPrint())) return
   drawAll(result)
   printOn(...settings.paper(book.page))
 }
 const printBooklet = async () => {
-  await settled()
-  if (!result) return
+  if (!(await readyToPrint())) return
   drawAll(result)
   const [w, h] = settings.paper(book.page)
   imposeBooklet($('sheets'), [...wrap.querySelectorAll(':scope > .sheet-shell')], w, h)
@@ -335,8 +350,7 @@ const printBooklet = async () => {
   $('sheets').replaceChildren()
 }
 const printPress = async bleed => {
-  await settled()
-  if (!result) return
+  if (!(await readyToPrint())) return
   drawAll(result)
   const [w, h] = settings.paper(book.page),
     m = 2 * pressMargin(bleed)

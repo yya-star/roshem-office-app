@@ -3,6 +3,7 @@
   "what": "עמודים, חוברת וגיליונות לדפוס, וייצוא",
   "tests": [
     "print",
+    "printask",
     "book",
     "format"
   ],

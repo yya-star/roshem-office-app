@@ -231,7 +231,7 @@ export class Book {
     this.ask = ask
     this.images = images // כתובת במסמך → כתובת מקומית, או ריק כל עוד היא בדרך
     this.raw = new Map() // הנתונים של פסקאות עם תמונות, כדי לבנות אותן שוב כשהתמונה מגיעה
-    this.lost = new Map() // כמה פריטים לא מוצגים בכל פסקה
+    this.lost = new Map() // פסקאות שיש בהן פריטים שלא מוצגים: כמה, והנתונים שלהן
     this.order = []
     this.nodes = new Map() // מזהה של פסקה בעורך → הצמתים שלה
     this.systems = []
@@ -348,7 +348,23 @@ export class Book {
   }
 
   get missing() {
-    return [...this.lost.values()].reduce((a, b) => a + b, 0)
+    return [...this.lost.values()].reduce((a, b) => a + b.count, 0)
+  }
+
+  /** המקומות בעורך של מה שלא יופיע על הדף עכשיו: מה שהעורך לא הצליח לצייר, ותמונה שלא הגיעה */
+  unseen() {
+    const out = []
+    const walk = (id, runs) => {
+      let unit = 0
+      for (const r of runs) {
+        if (r.missing || (r.img && !r.drawn && !this.images.get(r.img))) out.push({ id, unit })
+        if (r.note) walk(r.note, r.runs)
+        unit += r.t ? r.t.length : r.xe ? 0 : 1
+      }
+    }
+    for (const id of new Set([...this.lost.keys(), ...this.raw.keys()]))
+      for (const b of this.raw.get(id) || this.lost.get(id).blocks) for (const p of b.kind === 'table' ? b.rows.flat().flatMap(c => c.paras) : b.kind === 'toc' ? [] : [b]) walk(p.id, p.runs)
+    return out
   }
 
   put(id, blocks) {
@@ -379,7 +395,7 @@ export class Book {
       })
     marked ? this.marked.add(id) : this.marked.delete(id)
     const lost = blocks.filter(b => b.kind !== 'toc').reduce((n, b) => n + (b.kind === 'table' ? b.rows.flat().flatMap(c => c.paras) : [b]).reduce((k, p) => k + hidden(p.runs), 0), 0)
-    lost ? this.lost.set(id, lost) : this.lost.delete(id)
+    lost ? this.lost.set(id, { count: lost, blocks }) : this.lost.delete(id)
   }
 
   setLineHeight(v) {

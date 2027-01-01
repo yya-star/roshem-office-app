@@ -674,6 +674,7 @@ addEventListener('message', async e => {
     extras.mode(mode, designing)
   }
   else if (m.type === 'say') toast(m.text)
+  else if (m.type === 'asked') toEditor() // חלון של העימוד נסגר
   else if (m.type === 'resend') {
     // אותו מסמך שוב, ולא מסמך אחר: מה שלא השתנה יישאר כמו שהוא
     again = true

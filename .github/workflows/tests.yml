@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# בדיקות על Windows. העורך והממיר נלקחים מקובץ ההתקנה האחרון שפורסם, והחלונית, הממשק והמפעיל נבנים מהענף.
+# בדיקות על Windows. העורך נבנה מהענף ומהמקור של ONLYOFFICE בתגית שב־TAG.txt, וגם החלונית, הממשק והמפעיל נבנים מהענף.
+# הממיר נלקח מקובץ ההתקנה האחרון שפורסם.
 # לא בונה קובץ התקנה ולא מפרסם דבר
 name: בדיקות
 
@@ -17,7 +18,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      ROSHEM_DIST: dist
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: המקור של ONLYOFFICE, מהמטמון
+        id: upstream
+        uses: actions/cache@v4
+        with:
+          path: |
+            upstream/sdkjs
+            upstream/web-apps/build
+            upstream/web-apps/deploy
+          key: upstream-${{ hashFiles('TAG.txt', 'build.py') }}
+      - name: המקור של ONLYOFFICE, כשאינו במטמון
+        if: steps.upstream.outputs.cache-hit != 'true'
+        run: python build.py upstream
+      - name: העורך עם התוספת מהענף
+        run: python build.py core ui slim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editor
+          path: dist/editors
+          retention-days: 7
+          if-no-files-found: error
+
   windows:
+    needs: editor
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -29,8 +66,6 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -54,6 +89,13 @@ jobs:
           Copy-Item "$env:LOCALAPPDATA\Programs\RoshemOffice" dist -Recurse
           Remove-Item dist\Uninstall.exe
 
+      - name: העורך מהענף, במקום זה שפורסם
+        run: Remove-Item dist\editors -Recurse -Force
+      - uses: actions/download-artifact@v4
+        with:
+          name: editor
+          path: dist/editors
+
       - name: החלונית, הממשק והמפעיל מהענף
         run: python build.py pane host
 
@@ -65,16 +107,6 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           "PUPPETEER=$env:RUNNER_TEMP\tools\node_modules\puppeteer-core" >> $env:GITHUB_ENV
           python tests/make-all.py
-
-      - name: מה לא נבדק כאן
-        run: |
-          $changed = git diff --name-only $env:RELEASE HEAD -- src/addon src/bundle.cjs
-          if ($LASTEXITCODE) { exit 1 }
-          if ($changed) {
-            $text = "העורך עצמו לא נבנה ולא נבדק: הבדיקות רצות על העורך של $env:RELEASE, והקבצים האלה שונים ממנו: $($changed -join ', ')"
-            "::warning title=העורך לא נבדק::$text"
-            $text >> $env:GITHUB_STEP_SUMMARY
-          }
 
       - name: בדיקות
         run: node tests/run.js

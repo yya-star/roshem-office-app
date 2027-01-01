@@ -20,8 +20,9 @@
 - `src/slim.py` מחליף ספריות של הממיר שלא בשימוש בספריות ריקות.
 
 ## בנייה (Windows)
-צריך Python 3.12, Node.js, Go 1.26 ומעלה ו־NSIS. קודם בונים את `upstream/web-apps` ואת התלויות של `upstream/sdkjs/build` לפי ההוראות שם, ואחר כך:
+צריך Python 3.12, Node.js, Go 1.26 ומעלה ו־NSIS.
 
+    python build.py upstream         המקור הרשמי של העורך ובנייתו, פעם אחת לכל תגית
     python build.py                  הכול, לתיקייה dist
     python build.py pane host        רק חלקים; לשני אלה לא צריך את upstream ואת app
     python build.py installer        המתקין
@@ -31,4 +32,4 @@
 
     node tests/run.js --dist=dist
 
-על כל בקשת מיזוג אל `next` הן רצות ב־GitHub (`.github/workflows/tests.yml`): העורך והממיר מקובץ ההתקנה שפורסם, והחלונית, הממשק והמפעיל מהענף. שינוי ב־`src/addon` או ב־`src/bundle.cjs` לא נבדק שם.
+על כל בקשת מיזוג אל `next` הן רצות ב־GitHub (`.github/workflows/tests.yml`): העורך, החלונית, הממשק והמפעיל נבנים מהענף, והממיר נלקח מקובץ ההתקנה שפורסם.

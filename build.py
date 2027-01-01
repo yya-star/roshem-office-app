@@ -1,7 +1,7 @@
 """Build Roshem Office into dist/: the editor core with Roshem's add-on, the editor UI, the converter, the pane and the host.
 
     python build.py            everything
-    python build.py core pane  only these parts: core, ui, converter, pane, host, slim (last), installer (only by name)
+    python build.py core pane  only these parts: core, ui, converter, pane, host, slim (last), upstream and installer (only by name)
     ROSHEM_DIST=dist-next      another output folder
 """
 import io
@@ -31,6 +31,24 @@ def fresh(source, target, ignore=None):
 
 def release():
     return (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+
+
+def upstream():
+    """המקור הרשמי של העורך, בתגית שב־TAG.txt, ובנייה של מה ש־core ו־ui צריכים ממנו"""
+    for name in ('sdkjs', 'web-apps'):
+        if not (UP / name).exists():
+            subprocess.run(['git', 'clone', '-q', '--depth', '1', '--branch', 'v' + '.'.join(VERSION), f'https://github.com/ONLYOFFICE/{name}', str(UP / name)], check=True)
+    build = UP / 'web-apps/build'
+    env = dict(os.environ, PRODUCT_VERSION='.'.join(VERSION[:3]), BUILD_NUMBER=VERSION[3])
+    subprocess.run([shutil.which('npm') or 'npm', 'ci', '--no-audit', '--no-fund'], cwd=build, env=env, check=True)
+    # הסדר קובע: החלק המשותף מעתיק את formats@2.5x.svg שנוצר עם הסמלים, ו־index.html של העורך משבץ סמלים מהחלק המשותף
+    subprocess.run([shutil.which('node') or 'node', 'node_modules/grunt/bin/grunt', '--desktop', 'prebuild-icons-sprite', 'deploy-common-component',
+                    'init-build-documenteditor', 'increment-build', 'deploy-app-main'], cwd=build, env=env, check=True)
+    # העזרה של ONLYOFFICE אינה בתוכנה
+    for d in (UP / 'web-apps/deploy').glob('web-apps/apps/*/main/resources/help'):
+        shutil.rmtree(d)
+    if not (UP / 'web-apps/deploy/web-apps/apps/common/main/resources/img/doc-formats/formats@2.5x.svg').exists():
+        sys.exit('upstream: formats@2.5x.svg is missing')
 
 
 def core():
@@ -160,8 +178,8 @@ def source():
                     z.write(f, f'{name}/{f.relative_to(ROOT).as_posix()}')
 
 
-PARTS = {f.__name__: f for f in (core, ui, converter, pane, host, slim, installer, source)}
+PARTS = {f.__name__: f for f in (upstream, core, ui, converter, pane, host, slim, installer, source)}
 DIST.mkdir(exist_ok=True)
-for name in sys.argv[1:] or [p for p in PARTS if p not in ('installer', 'source')]:
+for name in sys.argv[1:] or [p for p in PARTS if p not in ('upstream', 'installer', 'source')]:
     PARTS[name]()
     print('built', name, flush=True)

@@ -1,0 +1,12 @@
+{
+ "from": "https://github.com/yya-star/ktavya",
+ "folder": "source/src/shared",
+ "commit": "e13855dea3dcae897c94dcd7e25a0038ab259971",
+ "files": {
+  "findcodes.js": "47b05dd297bf8b5b79b6e293201f522c9b1c1432584de0f4c27180c88d08925d",
+  "findforms.js": "86c6438f9d12b4a201e1044c0b1dbdf113d1cb215d77ed832862cce024e9eeb0",
+  "findtext.js": "d023a49c2cb457a1405c7b5d900dc0d553bd17aa8a8f667e33132e7986f2a74a",
+  "findwild.js": "3e1c571ef3e3ff628b0924c11abd95bc227870a4844169605ae9644a69f71bf8",
+  "gematria.js": "e78d1984c23b38cbe1fe1b518e04761dbbd6ea3276922c8b2ecd273820191a0d"
+ }
+}

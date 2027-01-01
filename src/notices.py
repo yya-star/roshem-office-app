@@ -24,7 +24,7 @@ Copyright (C) Ascensio System SIA, 2009-2026
 This is a modified version, last modified on {date.today():%Y-%m-%d}. Added: systems of notes, the Roshem page layout,
 search and text tools, a local server and a window of its own. Removed: parts that are not in use, among them
 converters of file formats that the program does not open. The page layout engine of Roshem, {(root / 'ENGINE.txt').read_text(encoding='utf-8').split()[0]}, is included
-with its source, under the same licence.
+with its source, under the same licence. So are the libraries that Roshem shares between its programs (src/shared/lib).
 Copyright (C) 2026 YYA_STAR, for the additions and the changes
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General

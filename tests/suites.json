@@ -42,6 +42,7 @@
   "review": { "args": ["review.docx", "@out"] },
   "tables": { "args": ["tables.docx", "foreign/ruled.docx", "@out"] },
   "design": { "args": ["clean.docx", "@out"] },
+  "replace": { "args": ["feat12.docx", "other/objects.docx"] },
   "extras": { "args": ["clean.docx", "@out"] },
   "format": { "args": ["clean.docx", "@out"] },
   "layouts": { "args": ["clean.docx", "many/mix.docx", "@out"] },

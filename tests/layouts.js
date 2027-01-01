@@ -62,8 +62,9 @@ const letters = pane => pane.evaluate(() => { const r = RoshemPane.result; r.pag
     ok('picture sizes', await s.pane.evaluate(() => { const page = document.querySelector('#pages .page').getBoundingClientRect(), mm = page.width / 210; const near = (i, w) => Math.abs(i.getBoundingClientRect().width / mm - w) < 1.5; const all = [...document.querySelectorAll('#pages img')]; return near(document.querySelector('#pages td img'), 20) && [8, 6].every(w => all.some(i => near(i, w))) && [90, 60].every(w => all.some(i => near(i, w))) }))
     ok('endnotes', /הערת סיום שנייה/.test(seen.text))
     await shot('t-mix')
-    await s.editor.evaluate(() => { const d = Asc.editor.WordControl.m_oLogicDocument; const shape = d.GetAllDrawingObjects().map(x => x.GraphicObj).find(x => x.getDocContent?.()); const c = shape.getDocContent(); d.StartAction(1); c.Content[0].Content[0].AddText('חדש'); d.Recalculate(); d.FinalizeAction() })
+    // לפני העריכה: היא מגיעה לעמודים תוך אלפיות שנייה, ומה שנמדד אחריה כבר יכול להיות המצב החדש
     const was = await s.pane.evaluate(() => [...document.querySelectorAll('#pages img')].map(i => i.src.length).join())
+    await s.editor.evaluate(() => { const d = Asc.editor.WordControl.m_oLogicDocument; const shape = d.GetAllDrawingObjects().map(x => x.GraphicObj).find(x => x.getDocContent?.()); const c = shape.getDocContent(); d.StartAction(1); c.Content[0].Content[0].AddText('חדש'); d.Recalculate(); d.FinalizeAction() })
     ok('editing a text box reaches the pages', await s.pane.waitForFunction(w => { const r = RoshemPane.result; r.pages.forEach((_, i) => r.draw(i)); return [...document.querySelectorAll('#pages img')].map(i => i.src.length).join() !== w }, { timeout: 5000 }, was).then(() => true, () => false))
   } catch (e) { ok('mix', false, e.message) } finally { console.log([...new Set(s.errors)].filter(e => !/404|themes|JSHandle/.test(e)).slice(0, 5).join('\n').slice(0, 900)); await s.stop() }
 })()

@@ -172,6 +172,36 @@
 	};
 
 	// ---------- שינויים ----------
+	/** הטקסט של פסקה או של הערה, באותה ספירה של texts */
+	const textOf = id => {
+		const item = AscCommon.g_oTableId.Get_ById(id);
+		if (item instanceof Paragraph) return readText(item, false, null, [], 0);
+		const list = item.GetAllParagraphs().map(p => readText(p, true, null, [], 0));
+		return list.join(PARAGRAPH).slice(api.skips.get(id) || 0);
+	};
+	/** הקטעים שבין ציוני ההערות והתמונות, מ־start עד end @returns {any[][]} */
+	const between = (start, end) => {
+		const ids = [start['id']],
+			out = [];
+		if (end['id'] !== start['id']) {
+			const box = AscCommon.g_oTableId.Get_ById(start['id']).GetParent();
+			let i = AscCommon.g_oTableId.Get_ById(start['id']).GetIndex();
+			while (ids[ids.length - 1] !== end['id'] && ++i < box.GetElementsCount()) ids.push(box.GetElement(i).GetId());
+		}
+		let from = start;
+		for (const id of ids) {
+			const text = textOf(id),
+				to = id === end['id'] ? end['unit'] : text.length;
+			for (let i = id === start['id'] ? start['unit'] : 0; i < to; i++) {
+				if (text[i] !== NOTE && text[i] !== PICTURE) continue;
+				out.push([from, { 'id': id, 'unit': i }]);
+				from = { 'id': id, 'unit': i + 1 };
+			}
+		}
+		return [...out, [from, end]];
+	};
+	const empty = ([a, b]) => a['id'] === b['id'] && a['unit'] === b['unit'];
+
 	const textPr = look => {
 		const pr = {};
 		if (look['b'] !== undefined) pr.Bold = pr.BoldCS = look['b'];
@@ -241,9 +271,9 @@
 	};
 
 	/** דרך הסימון של העורך: מעבר פסקה, או מעקב שינויים, שבו הטקסט הישן נשאר מסומן כמחוק */
-	const type = (from, to, text) => {
+	const type = (from, to, text, join = !!text) => {
 		const doc = logic();
-		if (select(from, to)) doc.Remove(1, !text, false, !!text);
+		if (select(from, to)) doc.Remove(1, !join, false, join);
 		else stand(from);
 		write(text);
 	};
@@ -311,6 +341,28 @@
 		return true;
 	};
 
+	/** מחליף את הטקסט שבין שני מקומות. join – שתי פסקאות שביניהן נעשות אחת גם כשאין טקסט חדש */
+	const swap = (start, end, text, join) => {
+		const a = resolve(start),
+			b = resolve(end);
+		if (a.p === b.p && !text.includes(PARAGRAPH) && !logic().IsTrackRevisions()) put(a.p, a.unit, b.unit, a.inNote, text);
+		else type(placeOf(start), placeOf(end), text, join);
+	};
+	/** טקסט לפני מקום, בעיצוב של התו שאחריו */
+	const lead = (at, text) => {
+		const { p, unit, inNote } = resolve(at),
+			next = itemsIn(p, unit, unit + 1, inNote)[0];
+		if (next && !next.mark && !text.includes(PARAGRAPH) && !logic().IsTrackRevisions()) next.run.AddText(text, next.i);
+		else swap(at, at, text);
+	};
+	/** ציוני הערות ותמונות שבתוך מה שהוחלף נשארים: הטקסט החדש בא במקום הטקסט הראשון שביניהם, והשאר יורד. מהסוף, כדי שהמקומות יישארו נכונים @returns {number} כמה נשארו */
+	const swapAround = (start, end, text) => {
+		const parts = between(start, end),
+			at = Math.max(0, parts.findIndex(x => !empty(x)));
+		for (let i = parts.length; i--; ) if (i === at || !empty(parts[i])) swap(...parts[i], i === at ? text : '', !!text);
+		return parts.length - 1;
+	};
+
 	const one = e => {
 		if (e['drop']) return drop(e['id'], e['last']);
 		const doc = logic(),
@@ -319,7 +371,9 @@
 		let a = resolve(start),
 			b = resolve(end);
 		if (!a || !b) return false;
+		let kept = 0;
 		const text = e['text'],
+			around = e['around'],
 			simple = a.p === b.p;
 		if (e['note']) return toNote(e, a, b);
 		if (e['parts']) {
@@ -328,9 +382,12 @@
 			return true;
 		}
 		if (text !== undefined && text !== null) {
-			if (simple && !text.includes(PARAGRAPH) && !doc.IsTrackRevisions()) put(a.p, a.unit, b.unit, a.inNote, text);
-			else type(placeOf(start), placeOf(end), text);
+			if (e['objects']) swap(start, end, text);
+			else kept = swapAround(start, end, text);
 		}
+		// מה שנמצא נשאר כמו שהוא, עם העיצוב וההערות שבו, והטקסט נוסף לפניו ואחריו
+		if (around?.[1]) swap(end, end, around[1]);
+		if (around?.[0]) lead(start, around[0]);
 		if (e['para'])
 			for (const p of new Set([a.p, simple ? a.p : b.p])) {
 				p.Style_Add(e['para']);
@@ -338,8 +395,9 @@
 				if (p.Pr.OutlineLvl !== undefined) p.SetOutlineLvl(undefined);
 			}
 		if (e['look']) {
-			const to = text === undefined || text === null ? end : { 'id': e['id'], 'unit': e['from'] + text.length };
-			if (!text?.includes(PARAGRAPH) && select(placeOf(start), placeOf(to))) doc.AddToParagraph(applied(e['look']), false);
+			const own = around ? around.join('') : text || '',
+				to = text === undefined || text === null ? { 'id': end['id'], 'unit': end['unit'] + (simple ? own.length : (around?.[1] || '').length) } : { 'id': e['id'], 'unit': e['from'] + own.length + kept };
+			if (!own.includes(PARAGRAPH) && select(placeOf(start), placeOf(to))) doc.AddToParagraph(applied(e['look']), false);
 		}
 		return true;
 	};
@@ -370,6 +428,7 @@
 	/**
 	 * כמה שינויים כפעולה אחת, ש־Ctrl+Z מבטל כולה. לפי סדר החיבור: הם מבוצעים מהסוף להתחלה, וכך המקומות נשארים נכונים
 	 * @param {any[]} edits id, from, to, ומהם: text – הטקסט החדש, look – עיצוב, para – סגנון לפסקה, note – למערכת הערות, parts – קטעים מעוצבים.
+	 *   ציוני הערות ותמונות שבין from ל־to נשארים, אלא אם objects: הם עצמם מה שמחליפים. around – טקסט שנוסף לפני מה שנמצא ואחריו, בלי לגעת בו.
 	 *   last – הפסקה שבה נמצא to, כשהיא אחרת; drop – הפסקאות שמ־id ועד last יורדות
 	 * @param {any[]} [fresh] מערכות חדשות להערות, כמו ב־addSystem. note שהוא מספר – המקום ברשימה הזו
 	 * @returns {number} כמה בוצעו

@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// חיפוש בטקסט של החיבור, עם התעלמות מניקוד, מפיסוק ומאותיות סופיות, עם סימנים מיוחדים כמו ב־Word, ולפי עיצוב.
+// חיפוש בטקסט של החיבור. המנוע משותף לתוכנות של רושם (shared/lib/findtext.js). כאן: היקף, עיצוב, ביטוי רגולרי, והחלפה.
 // מקבל את הפסקאות וההערות כמו שהעורך מוסר אותן (addon/word/text.js), ומחזיר מקומות באותה ספירה
+import { edgesOk, textFinder } from '../../../shared/lib/findtext.js'
+import { readCode } from '../../../shared/lib/findcodes.js'
+
+/** הסימנים שהעורך שם בטקסט במקום הערה ובמקום תמונה. שדה אינו תו כאן */
+export const CHARS = { note: '\u0002', graphic: '\ufffc' }
 
 export const FIND_SPECIALS = [
   ['סימני פסקה', [['^p', 'מעבר פסקה'], ['^l', 'שבירת שורה'], ['^t', 'טאב'], ['^w', 'רווח (אחד או יותר)']]],
@@ -12,45 +17,6 @@ export const REPLACE_SPECIALS = [
   ['סימני פסקה', [['^p', 'מעבר פסקה'], ['^l', 'שבירת שורה'], ['^t', 'טאב']]],
   ['אחר', [['^&', 'הטקסט שנמצא'], ['^^', 'התו ^']]]
 ]
-
-const CODE = { p: '\\r', l: '\\n', t: '\\t', w: '[ \\t\\u00a0]+', '?': '[^\\r\\n\\f\\v\\u0002\\ufffc]', '#': '\\d', $: '\\p{L}', '^': '\\^', m: '\\f', n: '\\v', f: '\\u0002', g: '\\ufffc' }
-const NIKUD = /[֑-ׇֽֿׁׂׅׄ]/
-const FINALS = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' }
-const PUNCT = /[.,;:!?()[\]{}"'״׳\-–—־…]/
-const LETTER = /[\p{L}\p{M}\p{N}_]/u
-const special = q => /\^[pltw?#$^mnfg]/.test(q)
-
-export function normalize(text, o) {
-  let out = ''
-  const map = []
-  for (let i = 0; i < text.length; i++) {
-    let c = text[i]
-    if ((o.nikud && NIKUD.test(c)) || (o.punct && PUNCT.test(c))) continue
-    if (!o.cs) c = c.toLowerCase()
-    if (o.finals) c = FINALS[c] || c
-    out += c
-    for (let j = 0; j < c.length; j++) map.push(i)
-  }
-  return { out, map }
-}
-
-const quote = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** הטקסט הרגיל עובר את הנרמול של החיפוש, והסימנים המיוחדים הופכים לביטוי */
-function pattern(q, o) {
-  let src = '',
-    plain = ''
-  const flush = () => {
-    src += quote(normalize(plain, o).out)
-    plain = ''
-  }
-  for (let i = 0; i < q.length; i++)
-    if (q[i] === '^' && CODE[q[i + 1]]) {
-      flush()
-      src += CODE[q[++i]]
-    } else plain += q[i]
-  flush()
-  return src && new RegExp(src, 'gu' + (o.cs ? '' : 'i'))
-}
 
 // ציון של הערה או שבירת שורה מפסיקים את הטקסט, אבל לא מתחילים פסקה: שם ^ ו־$ לא מתאימים
 function anchored(re, first, last) {
@@ -130,17 +96,10 @@ export function search(blocks, q, o) {
   const fmt = active(o.fmt) ? o.fmt : null
   if (!q) return fmt ? finish(blocks, formatted(blocks, o, fmt)) : []
   const hits = [],
-    codes = !o.regex && special(q)
-  let re = null
-  if (o.regex) {
-    if (invalid(q, o)) return []
-    re = new RegExp(q, 'gu' + (o.cs ? '' : 'i'))
-  } else if (codes) re = pattern(q, o)
-  const wanted = re ? null : normalize(q, o).out
-  if (!re && !wanted) return []
-  for (const s of streams(blocks, o, codes && q.includes('^p'))) {
-    for (const [a, z, groups] of o.regex ? expression(s.text, re) : literal(s.text, re, wanted, o)) {
-      if (o.word && (LETTER.test(s.text[a - 1] || '') || LETTER.test(s.text[z] || ''))) continue
+    find = o.regex ? expressions(q, o) : textFinder(q, { nikud: o.nikud, punct: o.punct, finals: o.finals, word: o.word, cs: o.cs }, CHARS)
+  if (!find) return []
+  for (const s of streams(blocks, o, !o.regex && crosses(q))) {
+    for (const { from: a, to: z, groups } of find(s.text)) {
       const start = s.parts.findLast(p => p[0] <= a),
         end = s.parts.findLast(p => p[0] <= z),
         [from, to] = [a - start[0], z - end[0]]
@@ -151,19 +110,25 @@ export function search(blocks, q, o) {
   return finish(blocks, hits)
 }
 
-function literal(text, re, wanted, o) {
-  const n = normalize(text, o),
-    out = []
-  const add = (a, z) => {
-    let end = n.map[z - 1] + 1
-    // ניקוד שאחרי האות האחרונה שייך למה שנמצא
-    while (o.nikud && end < text.length && NIKUD.test(text[end])) end++
-    out.push([n.map[a], end])
+/** האם מחפשים גם את המעבר בין פסקאות: ‎^p או ‎^13 */
+function crosses(q) {
+  for (let i = 0; i < q.length; i++) {
+    const c = readCode(q, i)
+    if (!c) continue
+    if (c.key === 'p' || c.num === 13) return true
+    i += c.len - 1
   }
-  if (re) {
-    for (const m of n.out.matchAll(re)) if (m[0]) add(m.index, m.index + m[0].length)
-  } else for (let i = n.out.indexOf(wanted); i >= 0; i = n.out.indexOf(wanted, i + wanted.length)) add(i, i + wanted.length)
-  return out
+  return false
+}
+
+/** ביטוי רגולרי, באותו מבנה של המנוע המשותף. ‏groups – הטקסט של כל קבוצה */
+function expressions(q, o) {
+  if (invalid(q, o)) return null
+  const re = new RegExp(q, 'gu' + (o.cs ? '' : 'i'))
+  return text =>
+    expression(text, re)
+      .map(([from, to, groups]) => ({ from, to, groups }))
+      .filter(h => edgesOk(text, h.from, h.to, { word: o.word }))
 }
 
 function expression(text, re) {
@@ -226,11 +191,11 @@ export const lengthAfter = (e, hit) =>
   e.around ? e.around.join('').length + hit.found.length : e.text === undefined ? hit.to - hit.from : e.text.length + (e.objects ? 0 : hit.found.match(OBJECTS)?.length || 0)
 
 /** @param {string} q מה שחיפשו @returns {any[]} השינויים להחלפה. שדה ריק עם עיצוב – הטקסט נשאר, ורק העיצוב משתנה.
- * ציוני הערות ותמונות יורדים רק כשחיפשו אותם עצמם, ב־^f או ב־^g */
+ * ציוני הערות ותמונות יורדים רק כשחיפשו אותם עצמם, בקוד שלהם (‎^f‏, ‎^e‏, ‎^2‏, ‎^g) */
 export function replaceEdits(hits, q, rv, o, look) {
   const { para, ...own } = look || {},
     styled = Object.keys(own).length > 0,
-    objects = !o.regex && /^(\^[fg])+$/.test(q)
+    objects = !o.regex && /^(\^[fge2])+$/.test(q)
   return hits.map(h => ({
     id: h.id,
     ...(h.last && { last: h.last }),

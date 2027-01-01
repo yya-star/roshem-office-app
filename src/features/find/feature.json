@@ -3,7 +3,8 @@
   "what": "חיפוש של רושם: לפי מערכת, סגנון ותווים מיוחדים",
   "tests": [
     "extras",
-    "replace"
+    "replace",
+    "sharedfind"
   ],
   "host": [],
   "uses": []

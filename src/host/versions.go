@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// גרסאות קודמות של כל מסמך: עותק בכל שמירה, במחשב הזה בלבד. נשארות האחרונות, ואחת לכל יום שלפניהן
+// גרסאות קודמות של כל מסמך: עותק בכל שמירה, במחשב הזה בלבד. נשארות האחרונות, אחת לכל יום שלפניהן, אחת לכל חודש והראשונה
 const (
 	keepLast = 15
 	keepDays = 30
@@ -73,20 +73,18 @@ func (h *host) keepVersion(path string, docx []byte, at time.Time) error {
 	return nil
 }
 
-// surplus – מה שכבר לא צריך לשמור, מתוך רשימה מהחדשה לישנה
+// surplus – מה שכבר לא צריך לשמור, מתוך רשימה מהחדשה לישנה. האחרונה של כל חודש והראשונה מכולן נשארות תמיד:
+// טעות שמתגלה אחרי חודשים נמצאת גם בכל העותקים האחרונים
 func surplus(list []savedVersion) (out []string) {
-	days := map[string]bool{}
+	days, months := map[string]bool{}, map[string]bool{}
 	for i, v := range list {
-		day := v.Time.Format("2006-01-02")
-		if i < keepLast {
-			days[day] = true
-			continue
-		}
-		if days[day] || len(days) >= keepDays {
+		day, month := v.Time.Format("2006-01-02"), v.Time.Format("2006-01")
+		keep := i < keepLast || !days[day] && len(days) < keepDays || !months[month] || i == len(list)-1
+		if !keep {
 			out = append(out, v.Name)
 			continue
 		}
-		days[day] = true
+		days[day], months[month] = true, true
 	}
 	return out
 }

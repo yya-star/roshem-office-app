@@ -43,6 +43,7 @@
   "review": { "args": ["review.docx", "@out"] },
   "tables": { "args": ["tables.docx", "foreign/ruled.docx", "@out"] },
   "sharedcopy": { "args": ["@out"] },
+  "sharedfind": { "args": ["@out"] },
   "formalone": { "args": [] },
   "design": { "args": ["clean.docx", "@out"] },
   "replace": { "args": ["feat12.docx", "other/objects.docx"] },

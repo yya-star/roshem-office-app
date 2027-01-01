@@ -13,9 +13,13 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from datetime import date
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'src'))
+import version_resource
 
 ROOT = Path(__file__).resolve().parent
 SRC, UP = ROOT / 'src', ROOT / 'upstream'
@@ -168,8 +172,16 @@ def picker(out):
 
 def host():
     go = shutil.which('go') or r'C:\Program Files\Go\bin\go.exe'
-    subprocess.run([go, 'build', '-tags', 'production', '-trimpath', '-ldflags', f'-s -w -H windowsgui -X main.version={release()} -X main.built={date.today():%d.%m.%Y}', '-o', str(DIST / 'roshem-office.exe'), '.'],
-                   cwd=SRC / 'host', check=True)
+    # על עותק, כי פרטי הגרסה נכנסים לקובץ המשאבים
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder) / 'host'
+        shutil.copytree(SRC / 'host', work)
+        syso = work / 'rsrc_windows_amd64.syso'
+        version_resource.add_version(syso, syso, release())
+        subprocess.run([go, 'build', '-tags', 'production', '-trimpath', '-ldflags', f'-s -w -H windowsgui -X main.version={release()} -X main.built={date.today():%d.%m.%Y}', '-o', str(DIST / 'roshem-office.exe'), '.'],
+                       cwd=work, check=True)
+    if os.environ.get('GOOS', os.name) in ('nt', 'windows') and version_resource.details((DIST / 'roshem-office.exe').read_bytes()).get('FileVersion') != release():
+        sys.exit('בתוכנה שנבנתה אין פרטי גרסה, ובלעדיהם Windows לא מציג אותה ב"פתח באמצעות"')
     shutil.copy2(SRC / 'host/fonts.txt', DIST)
     subprocess.run([sys.executable, str(SRC / 'notices.py'), go, str(engine() / 'vendor'), str(DIST)], check=True)
     (DIST / 'LICENSE-Wails.txt').unlink(missing_ok=True)

@@ -1,0 +1,89 @@
+html, body { height: 100%; margin: 0; overflow: hidden; font: 14px 'Segoe UI', Arial, sans-serif; color: #222; background: #f3f3f3; }
+[hidden] { display: none !important; }
+#start { position: fixed; inset: 0; z-index: 5; background: #f3f3f3; overflow: auto; box-sizing: border-box; padding: 6vh 20px 30px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+#start h1 { font: 700 54px FrankRuehl, 'Frank Ruhl Libre', serif; margin: 0; color: #2b4a6f; }
+#start.opening > :not(h1, #wait) { display: none; }
+#start.opening { justify-content: center; }
+.choices { display: flex; gap: 12px; }
+.choices button { font: inherit; font-size: 16px; min-width: 190px; padding: 16px 20px; border: 1px solid #c8ccd2; border-radius: 6px; background: #fff; cursor: pointer; }
+.choices button:hover { border-color: #2b4a6f; }
+#presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.preset { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border: 1px solid #dfe2e6; border-radius: 6px; background: #fff; cursor: pointer; text-align: center; }
+.preset:hover, .preset:focus-visible { border-color: #2b4a6f; outline: 0; box-shadow: 0 1px 6px #2b4a6f33; }
+.preset svg { width: 60px; height: 78px; }
+.preset b { font-size: 13px; }
+.preset small { color: #777; font-size: 11px; line-height: 1.35; }
+@media (max-width: 620px) { #presets { grid-template-columns: repeat(3, 1fr); } }
+#error { color: #a4262c; max-width: 60ch; }
+#work { height: 100%; display: flex; position: relative; }
+#writing { flex: 1 1 0; min-width: 420px; }
+#writing iframe { width: 100%; height: 100%; border: 0; display: block; }
+#toast { pointer-events: none; position: fixed; bottom: 34px; inset-inline-start: 50%; transform: translateX(50%); background: #333; color: #fff; padding: 9px 18px; border-radius: 5px; }
+#start section { width: min(620px, 100%); }
+#start h2 { font-size: 14px; font-weight: 600; color: #555; margin: 0 0 6px; }
+#start ul { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #dfe2e6; border-radius: 6px; }
+#start li { display: flex; align-items: center; }
+#start li + li { border-top: 1px solid #eceef1; }
+#start li button { font: inherit; border: 0; background: none; cursor: pointer; padding: 9px 14px; color: inherit; }
+#start li button:hover { background: #f0f4f9; }
+#start li .file { flex: 1; min-width: 0; text-align: start; }
+#start li small { display: block; color: #777; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog { border: 1px solid #c8ccd2; border-radius: 8px; padding: 18px 22px; box-shadow: 0 8px 30px #0003; }
+dialog::backdrop { background: #0002; }
+dialog h2 { font-size: 17px; margin: 0 0 12px; }
+dialog label { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 9px 0; }
+dialog input:not([type=checkbox]), dialog select { font: inherit; padding: 4px 8px; width: 190px; box-sizing: border-box; }
+dialog input[type=color] { padding: 1px; height: 30px; width: 60px; }
+dialog .ends { display: flex; gap: 8px; margin-top: 16px; }
+dialog .ends button { font: inherit; padding: 6px 20px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
+dialog .ends button:is([value=ok], [value=save]) { background: #2b4a6f; border-color: #2b4a6f; color: #fff; }
+dialog p { max-width: 430px; margin: 0; line-height: 1.5; }
+dialog .ends button[value=as] { background: #2b4a6f; border-color: #2b4a6f; color: #fff; }
+dialog.tool { width: 460px; box-sizing: border-box; max-height: 88vh; overflow: auto; }
+dialog.tool label.tick { justify-content: flex-start; gap: 9px; margin: 7px 0; cursor: pointer; }
+dialog.tool label.tick span { flex: 1; }
+dialog.tool label.tick small { display: block; color: #777; }
+dialog.tool label.tick b { color: #2b4a6f; min-width: 30px; text-align: end; }
+dialog.tool select, dialog.tool .fp-field { width: 240px; }
+dialog.tool hr { border: 0; border-top: 1px solid #e6e8eb; margin: 10px 0; }
+dialog.tool p { margin: 8px 0; }
+dialog.tool .scope { color: #666; font-size: 13px; }
+.chars { margin: 0 0 10px; }
+.chars > div { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.chars button { font: 17px FrankRuehl, 'Frank Ruhl Libre', 'Segoe UI', serif; min-width: 38px; height: 36px; padding: 0 9px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
+.chars button:hover { background: #eef2f7; }
+dialog.tool:has(pre) { width: min(860px, 92vw); }
+dialog.tool pre { white-space: pre-wrap; max-height: 66vh; overflow: auto; margin: 0; }
+dialog.tool .terms { max-height: 30vh; overflow: auto; }
+dialog.tool .terms div { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; border-top: 1px solid #e6e8eb; }
+dialog.tool .terms button { padding: 1px 10px; }
+.split-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid #e6e8eb; }
+.split-row b { min-width: 74px; }
+.split-row q { flex: 1 1 200px; color: #555; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.tool .split-row select { width: 170px; }
+dialog.tool .split-row input { width: 170px; }
+dialog.tool .split-row [hidden] { display: none; }
+dialog.styled { width: 660px; }
+dialog.styled .split-row select, dialog.styled > label select { width: 250px; }
+.styled-list { max-height: 38vh; overflow: auto; margin-bottom: 8px; }
+.styled-list .split-row { flex-wrap: nowrap; }
+.styled-list b { flex: 0 0 130px; overflow-wrap: anywhere; }
+.styled-list b small { display: block; color: #777; font-weight: 400; }
+.styled-samples > div { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.styled-samples b { color: #2b4a6f; font-size: 9px; }
+.styled-samples q { color: #555; overflow: hidden; text-overflow: ellipsis; }
+.join-list { max-height: 40vh; overflow: auto; }
+.join-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.join-list button { font: inherit; width: 30px; height: 28px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
+.join-list button:disabled { color: #bbb; cursor: default; }
+dialog.folder { width: min(680px, 94vw); }
+dialog.folder form { display: flex; gap: 8px; }
+dialog.folder form input { flex: 1; }
+dialog.folder :is(form, .folder-file) button { font: inherit; padding: 4px 14px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
+.folder-list { max-height: 52vh; overflow: auto; }
+.folder-list section { border-top: 1px solid #e6e8eb; padding: 6px 0; }
+.folder-file { display: flex; gap: 8px; align-items: center; }
+dialog.folder .folder-file .folder-name { flex: 1; text-align: start; border: 0; font-weight: 600; padding: 4px 0; }
+.folder-name small { font-weight: normal; color: #666; }
+.folder-places p { margin: 4px 0; padding-inline-start: 12px; line-height: 1.5; }
+.folder-places mark { background: #ffe58a; }

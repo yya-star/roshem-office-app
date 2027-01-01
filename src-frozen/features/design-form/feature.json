@@ -1,0 +1,14 @@
+{
+  "name": "עיצוב העימוד",
+  "what": "הטופס: דף, טקסט, כותרות, הערות, תוכן ומפתח",
+  "tests": [
+    "colgrid",
+    "design",
+    "steady"
+  ],
+  "host": [],
+  "uses": [
+    "commentary",
+    "templates"
+  ]
+}

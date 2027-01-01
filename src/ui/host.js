@@ -121,7 +121,10 @@ function load(id) {
       user: { id: 'local', name: 'רושם' },
       customization: { zoom: -2, compactHeader: true, autosave: false, forcesave: false, chat: false, help: false, plugins: false, macros: false, spellcheck: false, suggestFeature: false, feedback: false, uiTheme: 'theme-white' }
     },
-    events: { onDocumentReady: ready, onError: e => toast('שגיאה בעורך: ' + (e.data?.errorDescription || e.data?.errorCode)) }
+    events: { onDocumentReady: ready, onError: e => {
+      $('work').inert = false // ההודעה של העורך נמצאת בתוכו, וצריך לסגור אותה
+      toast('שגיאה בעורך: ' + (e.data?.errorDescription || e.data?.errorCode))
+    } }
   })
   reloadIfBroken(document.querySelector('#writing iframe'), () => !!api?.isDocumentModified())
 }
@@ -163,6 +166,9 @@ async function open(address, preset = '') {
       // בזמן שהקובץ הומר אפשר היה להמשיך לכתוב
       if (doc && editor.edits() !== edits && !(await leave())) return
       left = true
+      // עד שהדף החדש מגיע עוד רואים את המסמך הקודם, ומה שהיה נכתב בו היה נעלם
+      $('work').inert = true
+      document.querySelector('#writing iframe').blur()
       location.href = '/?doc=' + d.id + (preset && '&new=' + preset)
     } else await show(d, preset)
   } finally {
@@ -237,7 +243,6 @@ async function show(d, preset = '') {
   ;[fonts, about] = await loading
   doc = d
   $('start').hidden = true
-  $('work').inert = false
   given()
 }
 
@@ -276,7 +281,11 @@ async function ready() {
   extras = addExtras(frame, { ...about, editor, fonts, systems: () => systems, label, issues: () => (mode === 'write' ? [] : issues), toPane, toast, back: toEditor, fit, loose, side: () => toggle('side'), view: () => toggle('view'), design })
   // נפתח בלי העימוד שלצד הכתיבה. מי שעבד בתצוגת רושם חוזר אליה
   setMode(kept.mode === 'flow' || kept.mode === 'page' ? kept.mode : 'write')
-  if (wantedPreset && prepare(wantedPreset, editor, editor.systems().find(s => s.main))) api.roshem_saved() // מסמך ריק, שעוד אין בו מה לשמור
+  const touched = api.roshem_isModified()
+  if (wantedPreset && prepare(wantedPreset, editor, editor.systems().find(s => s.main)) && !touched) api.roshem_saved() // מסמך ריק, שעוד אין בו מה לשמור
+  // רק מכאן אפשר לכתוב: לפני כן החלון לא שואל על מה שלא נשמר
+  $('work').inert = false
+  toEditor()
   // טעינה מחדש של הדף לא מכינה שוב
   if (wantedPreset) history.replaceState(null, '', '/?doc=' + doc.id)
   if (imported?.settings && !editor.settings()) editor.setSettings(imported.settings, true)

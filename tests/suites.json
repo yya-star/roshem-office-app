@@ -30,6 +30,7 @@
   "idle": { "args": ["clean.docx"] },
   "new": { "args": [] },
   "early": { "args": ["clean.docx", "@out"] },
+  "opening": { "args": ["clean.docx"] },
   "instead": { "args": ["clean.docx"] },
   "broken": { "args": [] },
   "damaged": { "args": ["clean.docx", "other/page-word.rtf"] },

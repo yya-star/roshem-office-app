@@ -55,6 +55,7 @@
   "layouts": { "args": ["clean.docx", "many/mix.docx", "@out"] },
   "many1": { "file": "many", "args": ["@many:0:7"] },
   "many2": { "file": "many", "args": ["@many:7:20"] },
+  "engines": { "args": ["clean.docx", "@out"] },
   "record": { "args": ["clean.docx", "@out"] },
   "recover": { "args": ["clean.docx", "other/page.doc"] },
   "designundo": { "args": ["clean.docx", "@out"] },

@@ -3,7 +3,7 @@
 const { start } = require('./drive'), path = require('path'), fs = require('fs'), wait = ms => new Promise(r => setTimeout(r, ms))
 let bad = 0
 const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name, v ? '' : JSON.stringify(more).slice(0, 600)); if (!v) bad++ }
-const ENGINE = fs.readFileSync(path.join(__dirname, '../ENGINE.txt'), 'utf8').split(/\s/)[0].replace(/^v/, '')
+const lock = JSON.parse(fs.readFileSync(path.join(__dirname, '../engine-next/LOCK.json'), 'utf8')), ENGINE = `${lock.version}+${lock.commit.slice(0, 7)}`
 ;(async () => {
   const [, , clean, out] = process.argv, data = path.join(out, 'data')
   fs.rmSync(data, { recursive: true, force: true })

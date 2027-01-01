@@ -63,12 +63,12 @@ function work(font, parts) {
 const WORKS = { 'גופן מצורף': work('Frank Ruhl Libre', 3), 'גופן שלא מותקן': work('No Such Font 7', 1) }
 
 /** כל התבניות על חיבור אחד, בחלונית אחת @returns {Promise<Record<string, string[]>>} תבנית ← שורה לכל דבר שעל הדף: העמוד, המקום והמידה במאיות פיקסל */
-async function measure(browser, url, data, only) {
+async function measure(browser, url, data, only, file = 'index') {
   const page = await browser.newPage(), errors = []
   page.on('pageerror', e => errors.push(String(e.stack || e)))
   try {
-    await page.goto(url)
-    const pane = await page.waitForFrame(f => /index\.html/.test(f.url()))
+    await page.goto(url + '/' + file)
+    const pane = await page.waitForFrame(f => f.url().endsWith(`/${file}.html`))
     await pane.waitForFunction(() => window.RoshemPane, { timeout: 20000 })
     const send = m => page.evaluate(m => document.querySelector('iframe').contentWindow.postMessage(m, location.origin), m)
     for (const m of [{ type: 'prefs', all: {} }, { type: 'notes', open: false }, { type: 'mode', edits: 0, full: false, flow: false, leave: false, y: null }, { type: 'settings', text: '', title: 'חיבור' }, { type: 'fonts', list: [] }, { type: 'names', css: '' }, { type: 'awake', on: true }, { type: 'document', data }]) await send(m)
@@ -123,7 +123,7 @@ const differ = (a, b) => {
   const KINDS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' }
   const server = http.createServer((req, res) => {
     const [, side, ...rest] = decodeURIComponent(new URL(req.url, 'http://x').pathname).split('/')
-    if (side === 'host') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><body style="margin:0"><iframe src="/${rest[0]}/index.html" style="border:0;width:900px;height:900px"></iframe>`)
+    if (side === 'host') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<!doctype html><body style="margin:0"><iframe src="/${rest[0]}/${rest[1]}.html" style="border:0;width:900px;height:900px"></iframe>`)
     const file = path.join(sides[side] || 'no', ...rest)
     // בתוכנה המותקנת הקבצים דחוסים, כל אחד ב־gz משלו (src/host)
     const packed = !fs.existsSync(file) && fs.existsSync(file + '.gz')
@@ -137,6 +137,9 @@ const differ = (a, b) => {
     const allowed = JSON.parse(fs.readFileSync(path.join(__dirname, 'appearance-changes.json'), 'utf8')).filter(x => x.release === RELEASE)
     for (const [name, data] of Object.entries(WORKS)) {
       const was = await measure(browser, url('was'), data), is = await measure(browser, url('now'), data)
+      // המנוע הקודם, כשבוחרים בו, הוא זה שפורסם
+      const old = await measure(browser, url('now'), data, null, 'previous')
+      for (const t of Object.keys(was)) ok(`${name}: ${t}: the previous engine is as it was`, !differ(was[t], old[t] || []), differ(was[t], old[t] || []))
       ok(`${name}: the templates that were published are all here`, Object.keys(was).length > 5 && Object.keys(was).every(t => is[t]), [Object.keys(was), Object.keys(is)])
       for (const t of Object.keys(was)) {
         const d = differ(was[t], is[t] || []), why = d && allowed.find(x => x.templates.includes(t))

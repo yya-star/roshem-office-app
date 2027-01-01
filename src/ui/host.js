@@ -5,6 +5,7 @@ import { restore, restored, createCopies } from '../features/roshem-files/window
 import { reloadIfBroken } from './reload.js'
 import { addTab, label, HIDDEN } from './tab.js'
 import { addPane } from './pane-frame.js'
+import { paneFor } from './engine.js'
 import { addExtras } from './extras.js'
 import { dates } from '../features/toolbox/window/tools.js'
 import { createAutosave } from '../features/autosave/window/autosave.js'
@@ -40,6 +41,7 @@ let doc = null, // { id, name }
   about = {}, // הגרסה ותאריך הבנייה
   issues = [], // מה שהעימוד לא הצליח לסדר
   paneReady = false,
+  panePage = '', // הדף של החלונית: לכל מנוע עימוד דף משלו
   waiting = []
 
 // ההעדפות נטענות לפני הכול: כל מה שבחלון נשען עליהן
@@ -271,7 +273,8 @@ async function ready() {
   const style = frame.document.createElement('style')
   style.textContent = HIDDEN
   frame.document.head.append(style, Object.assign(frame.document.createElement('link'), { rel: 'stylesheet', href: '/api/fonts.css' }))
-  pane = addPane(frame, PANE + '/pane/index.html', { width: kept.width, resized: () => api.Resize(), keep: width => keep({ width }), mode: setMode })
+  panePage = paneFor(editor.settings())
+  pane = addPane(frame, `${PANE}/pane/${panePage}`, { width: kept.width, resized: () => api.Resize(), keep: width => keep({ width }), mode: setMode })
   header = createHeader({ api, editor, mode: () => mode, setMode, toast })
   const split = createSplit({ editor, systems: () => systems, label, toast, back: toEditor })
   const styled = createStyled({ editor, systems: () => systems, label, toast, back: toEditor })
@@ -307,17 +310,17 @@ async function ready() {
       const hint = split.hint() || styled.hint()
       if (hint) toast(hint)
     }, 1500)
-  toPane({ type: 'settings', text: editor.settings(), title: doc.name.replace(/\.\w+$/, '') })
   editor.settingsUndone(text => {
     marked = '' // עד שהחלונית תענה: שמירה בינתיים לא תחזיר את מה שבוטל
-    toPane({ type: 'settings', text, undone: true })
+    if (!otherEngine()) toPane({ type: 'settings', text, undone: true })
   })
-  toPane({ type: 'fonts', list: fonts })
   const names = knownNames(fonts)
-  if (names !== null) toPane({ type: 'names', css: names })
-  else setTimeout(async () => toPane({ type: 'names', css: await findNames(window, fonts) }), 2000)
-  editor.listen(changed)
-  templates()
+  if (names !== null) fontNames = names
+  else setTimeout(async () => {
+    fontNames = await findNames(window, fonts)
+    toPane({ type: 'names', css: fontNames })
+  }, 2000)
+  present()
   // תבנית שנשמרה בינתיים בתוכנה אחרת של רושם
   addEventListener('focus', templates)
   api.asc_registerCallback('asc_onDocumentModifiedChanged', showTitle)
@@ -340,7 +343,6 @@ async function ready() {
       at = now
     }, 10)
   }
-  toPane({ type: 'zoom', percent: api.WordControl.m_nZoomValue, zoom: api.WordControl.m_nZoomType })
   api.asc_registerCallback('asc_onZoomChange', (percent, type) => toPane({ type: 'zoom', percent, zoom: type }))
   if (doc.recovered) toast('המסמך שוחזר מגיבוי. כדאי לשמור אותו')
   const autosave = createAutosave({
@@ -353,6 +355,35 @@ async function ready() {
   })
   setInterval(autosave.tick, 10000)
   setInterval(backup.tick, 200)
+}
+
+let fontNames = null // השמות של הגופנים שבמחשב, כשהם כבר ידועים
+/** כל מה שהחלונית צריכה לדעת על המסמך */
+function present() {
+  toPane({ type: 'settings', text: editor.settings(), title: doc.name.replace(/\.\w+$/, '') })
+  toPane({ type: 'fonts', list: fonts })
+  if (fontNames !== null) toPane({ type: 'names', css: fontNames })
+  editor.listen(changed)
+  templatesNow = ''
+  templates()
+  toPane({ type: 'zoom', percent: api.WordControl.m_nZoomValue, zoom: api.WordControl.m_nZoomType })
+}
+
+/** המסמך עובר למנוע השני: הדף שלו נטען במקום זה שמוצג, ומקבל הכול מחדש @returns {boolean} האם עבר */
+function otherEngine() {
+  const page = paneFor(editor.settings())
+  if (page === panePage) return false
+  panePage = page
+  paneReady = again = false
+  waiting = []
+  pane.load(`${PANE}/pane/${page}`)
+  toPane({ type: 'notes', open: !!kept.notes })
+  toPane({ type: 'mode', edits: editor.edits(), full: inPane(), flow: strip, leave: false, y: null })
+  toPane({ type: 'awake', on: mode !== 'write' })
+  present()
+  if (designing) toPane({ type: 'design', on: true })
+  toPane({ type: 'caret', id: editor.caret(), sel: editor.cursor() })
+  return true
 }
 
 let templatesNow = ''
@@ -635,6 +666,8 @@ window.RoshemHost.notes = openNotes
 addEventListener('message', async e => {
   if (e.origin !== PANE || e.source !== pane?.contentWindow) return
   const m = e.data
+  // הודעה שנשלחה לפני שהדף של המנוע השני נטען שייכת לדף הקודם
+  if (!paneReady && m.type !== 'ready') return
   if (m.type === 'ready') {
     paneReady = true
     pane.contentWindow.postMessage({ type: 'prefs', all: allPrefs }, PANE)
@@ -672,6 +705,7 @@ addEventListener('message', async e => {
     if (m.undone && editor.settings() !== m.text) return
     marked = m.marked
     editor?.setSettings(stamped ? marked : m.text, m.quiet, m.joined)
+    if (editor) otherEngine()
   }
   else if (m.type === 'close') setMode('write')
   else if (m.type === 'toggle') toggle(m.mode)

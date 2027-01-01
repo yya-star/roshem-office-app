@@ -129,8 +129,8 @@ def imported(out):
 
 
 def shared():
-    """העותק של הספרייה המשותפת זהה למה שנלקח מרושם"""
-    subprocess.run([sys.executable, str(ROOT / 'take-shared.py'), 'check', str(SRC / 'shared/lib'), str(ROOT / 'tests/shared')], check=True)
+    """העותקים של הספרייה המשותפת ושל מנוע העימוד החדש זהים למה שנלקח מרושם"""
+    subprocess.run([sys.executable, str(ROOT / 'take-shared.py'), 'check', str(SRC / 'shared/lib'), str(ROOT / 'tests/shared'), str(ROOT / 'engine-next')], check=True)
 
 
 def pane():
@@ -208,7 +208,7 @@ def source():
             z.write(ROOT / f, f'{name}/{f}')
         z.write(ROOT / 'app/LICENSE.txt', f'{name}/LICENSE.txt')
         z.write(DIST / 'NOTICE.txt', f'{name}/NOTICE.txt')
-        for d in ('src', 'engine', 'tests'):
+        for d in ('src', 'engine', 'engine-next', 'tests'):
             for f in sorted((ROOT / d).rglob('*')):
                 if f.is_file() and '__pycache__' not in f.parts:
                     z.write(f, f'{name}/{f.relative_to(ROOT).as_posix()}')

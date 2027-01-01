@@ -47,6 +47,7 @@ const open = async (file, opts) => {
     const click = id => ed.evaluate(id => document.getElementById('roshem-view-' + id).click(), id)
     await click('flow'); await ready(true); await wait(300); const f = await now(); await click('office'); await wait(400); const o = await now(); await click('roshem'); await wait(600)
     ok('the status bar switch', f.view === 'רושם/רציף' && o.view === 'אופיס' && (await now()).view === 'רושם/רציף', [f, o, await now()])
+    await click('side'); await wait(600); ok('side by side, in the same switch', (await now()).view === 'זה לצד זה' && (await now()).box === 'side', await now()); await shot('v5', out); await click('roshem'); await ready(true)
     await ed.evaluate(() => document.querySelector('a[data-tab=home]').click()); await wait(200)
     ok('it is seen from every tab', await ed.evaluate(() => { const r = document.getElementById('roshem-view-office').getBoundingClientRect(); return r.width > 20 && r.bottom <= innerHeight && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2).id === 'roshem-view-office' }))
     // עיצוב מהרציף עובר לדפים, ולא משנה מה ייפתח בפעם הבאה

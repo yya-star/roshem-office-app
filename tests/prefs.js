@@ -27,6 +27,10 @@ const ready = async s => {
     ok('another window, another address', new URL(one.page.url()).port !== new URL(two.page.url()).port)
     ok('opens in the view that was used last', await b.ed.evaluate(() => document.body.dataset.roshem === 'page' && document.getElementById('roshem-view-flow').getAttribute('aria-pressed') === 'true' && document.getElementById('roshem-view-notes').getAttribute('aria-pressed') === 'true'))
     ok('and in the last design', await b.pane.evaluate(() => RoshemPane.settings.values.template === 'sa'), await b.pane.evaluate(() => RoshemPane.settings.values.template))
+    await two.page.evaluate(() => RoshemHost.mode('side')); await wait(500); await two.stop(); two = null
+    two = await start(copy, { data, plain: true })
+    const c = await ready(two)
+    ok('side by side is remembered too', await c.ed.evaluate(() => document.body.dataset.roshem === 'side' && document.getElementById('roshem-view-side').getAttribute('aria-pressed') === 'true'))
     await two.page.evaluate(() => RoshemHost.notes(false)); await one.page.evaluate(() => fetch('/api/prefs/roshem-smart', { method: 'POST', body: '0' })); await wait(300)
     const kept = Object.fromEntries(fs.readdirSync(path.join(data, 'prefs')).map(f => [f.replace('.json', ''), fs.readFileSync(path.join(data, 'prefs', f), 'utf8')]))
     ok('each window changes only what was changed in it', kept['roshem-smart'] === '0' && JSON.parse(kept['roshem-window']).notes === false && JSON.parse(kept['roshem-pane']).template === 'sa', [kept['roshem-smart'], kept['roshem-window'], Object.keys(kept)])

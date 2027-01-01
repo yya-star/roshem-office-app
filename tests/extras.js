@@ -22,10 +22,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
     const can = n => ed.evaluate(() => Asc.editor.canEdit()).then(v => v || ok('editable after ' + n, false))
     await part('side bar', async () => {
       const mode = () => ed.evaluate(() => document.body.dataset.roshem)
-      ok('the button is in the side bar, pressed', await ed.evaluate(() => { const b = document.querySelector('#roshem-strip #roshem-side-layout'); return b?.getBoundingClientRect().width > 20 && b.classList.contains('active') }))
-      const press = async () => { await (await ed.$('#roshem-side-layout')).click(); await wait(300) }
-      await press(); ok('it closes the pane', (await mode()) === 'write', await mode())
-      await press(); ok('and opens it', (await mode()) === 'side', await mode())
+      ok('the button is in the side bar, pressed', await ed.evaluate(() => { const b = document.querySelector('#roshem-strip #roshem-side-layout'); return b?.getBoundingClientRect().width > 20 && b.getAttribute('aria-pressed') === 'true' }))
+      const press = async id => { await (await ed.$('#roshem-side-' + id)).click(); await wait(300) }
+      await press('office'); ok('Office closes the pane', (await mode()) === 'write', await mode())
+      await press('layout'); ok('side by side opens it', (await mode()) === 'side', await mode())
       await (await ed.$('#roshem-side-notes')).click(); await wait(300)
       ok('list of notes', (await visible('#roshem-panel-notes')) && (await ed.evaluate(() => document.querySelectorAll('#roshem-panel-notes .rf-hit').length)) > 0)
       await shot('1-notes')

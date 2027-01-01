@@ -125,19 +125,21 @@ export function addSide(frame, version, dated, license) {
         }
       }
     },
-    /** העימוד נפתח לשמאל הכתיבה, ולכן הכפתור שלו בסרגל שבצד הזה */
-    layout(act, view, design) {
-      const b = make(strip, null, 'layout', 'עימוד לצד הכתיבה (Shift+F8)')
-      b.on('click', () => act())
-      const knob = el('button', { id: 'roshem-side-view', type: 'button', role: 'switch', title: 'מעבר בין אופיס לרושם (F8)', 'aria-label': 'תצוגת רושם', onclick: () => view() }, el('span', {}, 'אופיס'), el('span', {}, 'רושם'))
-      strip.append(knob)
+    /** מתג התצוגה. העימוד נפתח לשמאל הכתיבה, ולכן הוא בסרגל שבצד הזה
+     * @param {{ office: () => void, roshem: () => void, beside: () => void }} act @param {() => void} design */
+    layout(act, design) {
+      const choice = (id, title, press, face) => el('button', { id: 'roshem-side-' + id, type: 'button', title, 'aria-pressed': 'false', onclick: press }, face)
+      const office = choice('office', 'דפי הכתיבה של אופיס (F8)', act.office, 'אופיס'),
+        roshem = choice('roshem', 'כתיבה בתצוגה של רושם (F8)', act.roshem, 'רושם'),
+        beside = choice('layout', 'זה לצד זה: דפי הכתיבה, ולצידם העימוד (Shift+F8)', act.beside, icon(el, ICONS.layout))
+      beside.setAttribute('aria-label', 'זה לצד זה')
+      strip.append(el('div', { id: 'roshem-side-view', role: 'group', 'aria-label': 'תצוגה' }, office, roshem, beside))
       const form = make(strip, null, 'design', 'עיצוב העימוד')
       form.on('click', () => design())
       return {
         mode(now, designing) {
-          b.toggle(now === 'side', true)
           form.toggle(!!designing && (now === 'side' || now === 'page'), true)
-          knob.setAttribute('aria-checked', String(now === 'page' || now === 'flow'))
+          for (const [b, on] of [[office, now === 'write'], [roshem, now === 'page' || now === 'flow'], [beside, now === 'side']]) b.setAttribute('aria-pressed', String(on))
         }
       }
     }

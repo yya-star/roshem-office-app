@@ -4,14 +4,13 @@ const fs = require('fs'), path = require('path'), { pathToFileURL } = require('u
 const src = process.env.ROSHEM_SRC || path.join(__dirname, '..', 'src')
 let bad = 0
 const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name, v ? '' : JSON.stringify(more)?.slice(0, 1500)); if (!v) bad++ }
-const IN_WINDOW = ['nikud', 'punct', 'finals', 'word', 'cs'] // האפשרויות שיש היום בחלון
 
 ;(async () => {
   const at = fs.mkdtempSync(path.join(process.argv[2], 'sharedfind-'))
   fs.writeFileSync(path.join(at, 'package.json'), '{ "type": "module" }')
   for (const part of ['shared/lib', 'features/find/window']) fs.cpSync(path.join(src, part), path.join(at, part), { recursive: true })
   const load = file => import(pathToFileURL(path.join(at, file)).href)
-  const { search, replaceEdits, CHARS } = await load('features/find/window/match.js'), { textFinder, patternProblem } = await load('shared/lib/findtext.js')
+  const { search, replaceEdits, replacement, invalid, FIND_SPECIALS, REPLACE_SPECIALS, CHARS } = await load('features/find/window/match.js'), { textFinder, patternProblem } = await load('shared/lib/findtext.js')
   const cases = JSON.parse(fs.readFileSync(path.join(__dirname, 'shared', 'find-cases.json'), 'utf8'))
   const put = s => s.replace(/①/g, CHARS.note).replace(/②/g, CHARS.graphic), bare = s => s.replace(/[⟦⟧]/g, '')
   const mark = (text, hits) => {
@@ -39,7 +38,10 @@ const IN_WINDOW = ['nikud', 'punct', 'finals', 'word', 'cs'] // האפשרויו
   const wild = (text, q, o) => engine(text, q, { ...o, wild: true })
 
   run('codes, in the window', cases.codes, inWindow)
-  run('plain searches, in the window', cases.search.filter(([, , o]) => Object.keys(o || {}).every(k => IN_WINDOW.includes(k))), inWindow)
+  run('plain searches, in the window', cases.search, inWindow)
+  const wildWindow = (text, q, o) => inWindow(text, q, { ...o, wild: true })
+  run('codes as wildcards, in the window', cases.codes, wildWindow)
+  run('wildcards, in the window', cases.wild, wildWindow)
   run('codes, in the engine', cases.codes, engine)
   run('codes as wildcards, in the engine', cases.codes, wild)
   run('plain searches, in the engine', cases.search, engine)
@@ -58,6 +60,12 @@ const IN_WINDOW = ['nikud', 'punct', 'finals', 'word', 'cs'] // האפשרויו
   ok('an expression: groups, and a whole word', re.length === 3 && re[0].groups.join() === 'אב,א,ב' && ids('א', { regex: true, word: true }) === '' && ids('(', { regex: true }) === '', re)
   const gone = q => replaceEdits(search(doc, q, { nikud: true }), q, '', {}, {}).map(e => !!e.objects).join()
   ok('a note goes only when it is what was looked for', ['^f', '^e', '^2'].every(q => gone(q) === 'true') && gone('אב^f') === 'false' && gone('^?').split(',').every(x => x === 'false'), ['^f', '^e', '^2', 'אב^f', '^?'].map(gone))
+  const swap = (text, q, rv, o = { wild: true }) => replacement(rv, search([{ id: 'a', box: 'b', text, looks: [], style: '' }], q, { nikud: true, ...o })[0], o)
+  const swaps = [swap('אב גד', '(<[א-ת]@>) (<[א-ת]@>)', '\\2 \\1'), swap('אב גד', '(אב)', '[^&]\\1'), swap('א\u0002ב', '(א*ב)', '\\1!'), swap('אב', 'אב', '^s^p^m^n^l^t^^^c\\1', {}), swap('אב', '(א)(ב)', '$2$1$7', { regex: true })]
+  ok('groups, breaks and codes in the replacement', JSON.stringify(swaps) === JSON.stringify([{ text: 'גד אב' }, { around: ['[', ']אב'] }, { text: 'אב!' }, { text: '\u00a0\r\f\v\n\t^^c\\1' }, { text: 'בא$7' }]), swaps)
+  ok('a wrong pattern is told in the window', invalid('[אב', { wild: true }) === 'חסר ] בסוף' && invalid('[אב', {}) === '' && invalid('(', { regex: true }) !== '')
+  const codes = FIND_SPECIALS.flatMap(x => x[1]).map(x => x[0]), put2 = REPLACE_SPECIALS.flatMap(x => x[1]).map(x => x[0])
+  ok('the list has every code that works here, and no other', codes.length > 30 && codes.every(c => !['^a', '^b', '^d'].includes(c)) && codes.filter(c => c[0] === '^').every(c => textFinder(c, { wild: true }, CHARS)) && !put2.includes('^c') && !put2.includes('^b'), [codes, put2])
   fs.rmSync(at, { recursive: true, force: true })
   process.exit(bad ? 1 : 0)
 })()

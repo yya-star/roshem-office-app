@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // חיפוש בטקסט של החיבור. המנוע משותף לתוכנות של רושם (shared/lib/findtext.js). כאן: היקף, עיצוב, ביטוי רגולרי, והחלפה.
 // מקבל את הפסקאות וההערות כמו שהעורך מוסר אותן (addon/word/text.js), ומחזיר מקומות באותה ספירה
-import { edgesOk, textFinder } from '../../../shared/lib/findtext.js'
-import { readCode } from '../../../shared/lib/findcodes.js'
+import { edgesOk, patternProblem, textFinder } from '../../../shared/lib/findtext.js'
+import { FULL_FIND_CODES, FULL_REPLACE_CODES, PatternError, WILD_CODES, readCode, replacementParts } from '../../../shared/lib/findcodes.js'
+
+export { PatternError }
 
 /** הסימנים שהעורך שם בטקסט במקום הערה ובמקום תמונה. שדה אינו תו כאן */
 export const CHARS = { note: '\u0002', graphic: '\ufffc' }
 
-export const FIND_SPECIALS = [
-  ['סימני פסקה', [['^p', 'מעבר פסקה'], ['^l', 'שבירת שורה'], ['^t', 'טאב'], ['^w', 'רווח (אחד או יותר)']]],
-  ['מעברים', [['^m', 'מעבר עמוד'], ['^n', 'מעבר טור']]],
-  ['הערות ותמונות', [['^f', 'סימן של הערה'], ['^g', 'תמונה']]],
-  ['תווים כלליים', [['^?', 'תו כלשהו'], ['^#', 'ספרה כלשהי'], ['^$', 'אות כלשהי'], ['^^', 'התו ^']]]
-]
-export const REPLACE_SPECIALS = [
-  ['סימני פסקה', [['^p', 'מעבר פסקה'], ['^l', 'שבירת שורה'], ['^t', 'טאב']]],
-  ['אחר', [['^&', 'הטקסט שנמצא'], ['^^', 'התו ^']]]
-]
+// קודים של מה שאין בטקסט שהעורך מוסר: מעבר מקטע, הערת מגיה ושדה. בהחלפה גם הלוח
+const NOT_HERE = ['^b', '^a', '^d', '^c']
+const NAMES = { ביאורים: 'הערות', '^f': 'סימן של הערה' }
+const here = list => list.map(([group, items]) => [NAMES[group] || group, items.filter(([code]) => !NOT_HERE.includes(code)).map(([code, name]) => [code, NAMES[code] || name])])
+export const FIND_SPECIALS = [...here(FULL_FIND_CODES), ...WILD_CODES]
+export const REPLACE_SPECIALS = here(FULL_REPLACE_CODES)
+export const isWild = code => WILD_CODES.some(([, items]) => items.some(x => x[0] === code))
 
 // ציון של הערה או שבירת שורה מפסיקים את הטקסט, אבל לא מתחילים פסקה: שם ^ ו־$ לא מתאימים
 function anchored(re, first, last) {
@@ -45,7 +44,7 @@ function anchored(re, first, last) {
 
 /** @returns {string} מה לא תקין בביטוי, או ריק */
 export function invalid(q, o) {
-  if (!o.regex) return ''
+  if (!o.regex) return patternProblem(q, o, CHARS)
   try {
     new RegExp(q, 'u')
     return ''
@@ -96,19 +95,21 @@ export function search(blocks, q, o) {
   const fmt = active(o.fmt) ? o.fmt : null
   if (!q) return fmt ? finish(blocks, formatted(blocks, o, fmt)) : []
   const hits = [],
-    find = o.regex ? expressions(q, o) : textFinder(q, { nikud: o.nikud, punct: o.punct, finals: o.finals, word: o.word, cs: o.cs }, CHARS)
+    find = o.regex ? expressions(q, o) : textFinder(q, options(o), CHARS)
   if (!find) return []
-  for (const s of streams(blocks, o, !o.regex && crosses(q))) {
+  for (const s of streams(blocks, o, !o.regex && (o.wild || crosses(q)))) {
     for (const { from: a, to: z, groups } of find(s.text)) {
       const start = s.parts.findLast(p => p[0] <= a),
         end = s.parts.findLast(p => p[0] <= z),
         [from, to] = [a - start[0], z - end[0]]
       if (fmt && (start !== end || !formatOk(start[1], from, to, fmt))) continue
-      hits.push({ id: start[1].id, ...(start !== end && { last: end[1].id }), from, to, sys: start[1].sys, at: start[2], found: s.text.slice(a, z), groups, pre: show(s.text.slice(Math.max(0, a - 25), a)), match: show(s.text.slice(a, z)), post: show(s.text.slice(z, z + 25)) })
+      hits.push({ id: start[1].id, ...(start !== end && { last: end[1].id }), from, to, sys: start[1].sys, at: start[2], found: s.text.slice(a, z), groups: o.wild && !o.regex ? [s.text.slice(a, z), ...groups.map(g => g && s.text.slice(...g))] : groups, pre: show(s.text.slice(Math.max(0, a - 25), a)), match: show(s.text.slice(a, Math.min(z, a + 200))), post: show(s.text.slice(z, z + 25)) })
     }
   }
   return finish(blocks, hits)
 }
+
+const options = ({ nikud, punct, finals, word, cs, prefix, suffix, space, forms, sounds, wild, controls }) => ({ nikud, punct, finals, word, cs, prefix, suffix, space, forms, sounds, wild, controls: !!controls })
 
 /** האם מחפשים גם את המעבר בין פסקאות: ‎^p או ‎^13 */
 function crosses(q) {
@@ -175,14 +176,19 @@ function finish(blocks, hits) {
 }
 
 const OBJECTS = /[\u0002\ufffc]/g
-/** מה שנכנס במקום מה שנמצא: סימנים מיוחדים, ובביטוי רגולרי גם ‎$1. ‎^& הראשון הוא מה שנמצא עצמו, עם העיצוב וההערות שבו, ולכן רק מוסיפים סביבו
+const BREAKS = { p: '\r', l: '\n', m: '\f', n: '\v' }
+/** מה שנכנס במקום מה שנמצא: סימנים מיוחדים, קבוצות של תבנית (‎\1), ובביטוי רגולרי גם ‎$1. ‎^& הראשון הוא מה שנמצא עצמו, עם העיצוב וההערות שבו, ולכן רק מוסיפים סביבו
  * @returns {{ text: string } | { around: string[] }} */
 export function replacement(rv, hit, o) {
   const parts = ['']
-  for (const [piece, c, n] of rv.matchAll(/\^([plt&^])|\$(\d)|[^]/gu)) {
-    if (c === '&' && parts.length === 1) parts.push('')
-    else if (c) parts[parts.length - 1] += { p: '\r', l: '\n', t: '\t', '&': hit.found.replace(OBJECTS, ''), '^': '^' }[c]
-    else parts[parts.length - 1] += n && o.regex ? (hit.groups?.[n] ?? (n < (hit.groups?.length || 0) ? '' : piece)) : piece
+  const add = t => (parts[parts.length - 1] += t)
+  // ציון של הערה ותמונה נשארים במסמך עצמו, ולא מועתקים כטקסט
+  const bare = t => (t || '').replace(OBJECTS, '')
+  for (const p of replacementParts(rv, !!o.wild && !o.regex)) {
+    if (p.group === 0) parts.length === 1 ? parts.push('') : add(bare(hit.found))
+    else if (p.group) add(bare(hit.groups?.[p.group]))
+    else if (p.code) add(BREAKS[p.code] || '^' + p.code)
+    else add(o.regex ? p.text.replace(/\$(\d)/g, (all, n) => hit.groups?.[n] ?? (n < (hit.groups?.length || 0) ? '' : all)) : p.text)
   }
   return parts.length > 1 ? { around: parts } : { text: parts[0] }
 }

@@ -11,7 +11,8 @@
 	// תווי בקרה למה שאינו אות: ציון של הערה, תמונה, ומעברים
 	const NOTE = '\u0002',
 		PICTURE = '\ufffc',
-		PARAGRAPH = '\r';
+		PARAGRAPH = '\r',
+		BREAKS = /[\r\f\v]/; // מה שנכתב רק בדרך ההקלדה של העורך
 
 	const hex = c => '#' + [c.r, c.g, c.b].map(v => v.toString(16).padStart(2, '0')).join('');
 
@@ -277,6 +278,8 @@
 		else stand(from);
 		write(text);
 	};
+	/** מעבר עמוד ומעבר טור יש רק בגוף עצמו. בהערה ובתא של טבלה זו שבירת שורה */
+	const breakOf = c => (c === '\n' || !(logic().GetCurrentParagraph()?.Parent instanceof CDocument) ? AscWord.break_Line : c === '\f' ? AscWord.break_Page : AscWord.break_Column);
 	const write = text => {
 		const doc = logic();
 		text.split(PARAGRAPH).forEach((part, i) => {
@@ -284,7 +287,7 @@
 			for (const c of part) {
 				const code = c.codePointAt(0);
 				doc.AddToParagraph(
-					c === '\t' ? new AscWord.CRunTab() : c === '\n' ? new AscWord.CRunBreak(AscWord.break_Line) : AscCommon.IsSpace(code) ? new AscWord.CRunSpace(code) : new AscWord.CRunText(code),
+					c === '\t' ? new AscWord.CRunTab() : c === '\n' || BREAKS.test(c) ? new AscWord.CRunBreak(breakOf(c)) : AscCommon.IsSpace(code) ? new AscWord.CRunSpace(code) : new AscWord.CRunText(code),
 					false
 				);
 			}
@@ -345,14 +348,14 @@
 	const swap = (start, end, text, join) => {
 		const a = resolve(start),
 			b = resolve(end);
-		if (a.p === b.p && !text.includes(PARAGRAPH) && !logic().IsTrackRevisions()) put(a.p, a.unit, b.unit, a.inNote, text);
+		if (a.p === b.p && !BREAKS.test(text) && !logic().IsTrackRevisions()) put(a.p, a.unit, b.unit, a.inNote, text);
 		else type(placeOf(start), placeOf(end), text, join);
 	};
 	/** טקסט לפני מקום, בעיצוב של התו שאחריו */
 	const lead = (at, text) => {
 		const { p, unit, inNote } = resolve(at),
 			next = itemsIn(p, unit, unit + 1, inNote)[0];
-		if (next && !next.mark && !text.includes(PARAGRAPH) && !logic().IsTrackRevisions()) next.run.AddText(text, next.i);
+		if (next && !next.mark && !BREAKS.test(text) && !logic().IsTrackRevisions()) next.run.AddText(text, next.i);
 		else swap(at, at, text);
 	};
 	/** ציוני הערות ותמונות שבתוך מה שהוחלף נשארים: הטקסט החדש בא במקום הטקסט הראשון שביניהם, והשאר יורד. מהסוף, כדי שהמקומות יישארו נכונים @returns {number} כמה נשארו */

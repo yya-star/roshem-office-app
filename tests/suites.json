@@ -14,6 +14,7 @@
   "help": { "args": ["clean.docx", "@out"] },
   "presets": { "args": ["@out"] },
   "stylenotes": { "args": ["foreign/styled.docx", "foreign/plain.docx", "foreign/tangled.docx", "@out"] },
+  "direction": { "args": ["foreign/unmarked.docx"] },
   "typed": { "args": ["foreign/typed.docx", "foreign/plain.docx", "@out"] },
   "join": { "args": ["feat12.docx", "other/objects.docx", "@out"] },
   "autosave": { "args": ["clean.docx"] },

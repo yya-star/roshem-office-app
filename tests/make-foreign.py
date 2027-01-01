@@ -72,6 +72,18 @@ make('plain', lambda kind, n: ('', '', '', ''))
 save('typed', typed(), '')
 
 
+def unmarked():
+    """Hebrew typed in an editor that does not write w:rtl: Word puts the words around a note in the wrong order"""
+    look = '<w:rFonts w:hint="cs"/><w:cs/>'
+    ref = lambda n: f'<w:r><w:rPr><w:rStyle w:val="Ref"/>{look}</w:rPr><w:footnoteReference w:id="{n}"/></w:r>'
+    word = lambda t: f'<w:r><w:rPr>{look}</w:rPr><w:t xml:space="preserve">{t}</w:t></w:r>'
+    note = lambda n: f'<w:footnote w:id="{n}"><w:p><w:pPr><w:pStyle w:val="FN"/><w:bidi/></w:pPr><w:r><w:rPr><w:rStyle w:val="Ref"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>{word("ביאור")}</w:p></w:footnote>'
+    save('unmarked', f'<w:p><w:pPr><w:bidi/></w:pPr>{word("אבן")}{ref(1)}{word(" נמוך")}{ref(2)}</w:p>', note(1) + note(2))
+
+
+unmarked()
+
+
 def sources():
     head = lambda t: f'<w:p><w:pPr><w:pStyle w:val="H1"/><w:bidi/></w:pPr>{run(t)}</w:p>'
     para = lambda t, note='': f'<w:p><w:pPr><w:bidi/></w:pPr>{run(t)}{note}</w:p>'

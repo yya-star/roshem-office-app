@@ -4,6 +4,7 @@
   "tests": [
     "colgrid",
     "design",
+    "formalone",
     "steady"
   ],
   "host": [],

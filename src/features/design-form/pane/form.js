@@ -133,7 +133,13 @@ export function buildForm(root, settings, book, picker, parts, { changed, close 
     field('צורת המספר', select(v.pageNumFmt, [['doc', 'כמו במסמך'], ['heb', 'אותיות'], ['num', 'ספרות'], ['daf', 'דף ועמוד']], set('pageNumFmt', true))),
     v.pageNumFmt === 'daf' && field('הדף הראשון', number(v.firstDaf, 2, 400, 1, set('firstDaf'))),
     field('דף שער', select(v.cover, COVERS, set('cover', true))),
-    v.cover && el('p', { class: 'hint' }, 'השער הוא מה שכתוב לפני מעבר העמוד הראשון במסמך')
+    v.cover && el('p', { class: 'hint' }, 'השער הוא מה שכתוב לפני מעבר העמוד הראשון במסמך'),
+    settings.which && [
+      // המעבר טוען את החלונית מחדש, עם הטופס
+      field('מנוע העימוד', select(settings.which, [['new', 'החדש (ברירת המחדל)'], ['previous', 'הקודם']], x => settings.chooseEngine(x))),
+      settings.which === 'previous' && field('הקודם בכל המסמכים', check(settings.previousForAll, x => (settings.previousForAll = x))),
+      el('p', { class: 'hint' }, 'הבחירה נשמרת במסמך. שורות ועמודים עשויים לזוז, ושאר ההגדרות לא משתנות. אפשר לחזור')
+    ]
   ]
 
   const text = () => {

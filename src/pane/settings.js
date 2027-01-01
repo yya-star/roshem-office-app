@@ -124,12 +124,19 @@ const clean = v => {
   return out
 }
 
+const older = (a, b) => {
+  const [x, y] = [a, b].map(v => String(v).split(/[.+]/).slice(0, 3).map(n => parseInt(n) || 0))
+  const i = x.findIndex((n, k) => n !== y[k])
+  return i >= 0 && x[i] < y[i]
+}
+
 export class Settings {
   /** @param {(text: string, quiet: boolean, marked: string, why?: { undone?: boolean, joined?: boolean }) => void} store שמירה במסמך. marked – אותו טקסט עם הגרסה של המנוע, למסמך שהמשתמש שומר
-   * @param {(message: any) => void} send אל החלון של התוכנה @param {string} [engine] הגרסה של מנוע העימוד */
-  constructor(store, send, engine = '') {
+   * @param {(message: any) => void} send אל החלון של התוכנה @param {{ engine?: string, which?: string }} [now] מנוע העימוד שבדף הזה: הגרסה שלו, והאם הוא החדש או הקודם */
+  constructor(store, send, { engine = '', which = 'new' } = {}) {
     this.store = store
     this.engine = engine
+    this.which = which
     // מה שגרסה אחרת רשמה במסמך ולא מוכר כאן, וגם הגרסה של המנוע. שייך למסמך הזה בלבד, ולכן לא נכנס ל־values:
     // משם הוא היה עובר להעדפות, לתבניות ולמסמכים אחרים
     this.foreign = {}
@@ -159,9 +166,23 @@ export class Settings {
     this.store(JSON.stringify(all), quiet, this.marked(all), why)
   }
 
-  /** סימון שכבר יש במסמך נשאר, גם של מנוע שאין כאן */
+  /** סימון של מנוע חדש מזה שכאן נשאר; סימון ישן מתחלף, כי המסמך מוצג עכשיו במנוע אחר */
   marked(record, text = JSON.stringify(record)) {
-    return 'engine' in record || !this.engine ? text : JSON.stringify({ ...record, engine: this.engine })
+    return !this.engine || (record.engine && !older(record.engine, this.engine)) ? text : JSON.stringify({ ...record, engine: this.engine })
+  }
+
+  /** המנוע של המסמך הזה. שום הגדרה אחרת לא משתנה, והחלון טוען את הדף של המנוע שנבחר @param {'new' | 'previous'} which */
+  chooseEngine(which) {
+    delete this.foreign.engine
+    this.foreign.layoutEngine = which
+    this.save()
+  }
+  /** האם המנוע הקודם נבחר לכל המסמכים שלא נבחר בהם מנוע */
+  get previousForAll() {
+    return pref('roshem-engine') === 'previous'
+  }
+  set previousForAll(on) {
+    setPref('roshem-engine', on ? 'previous' : '')
   }
 
   set(k, v) {

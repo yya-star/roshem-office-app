@@ -1,0 +1,73 @@
+/* מפרידים מצוירים (ornaments/dividerdom.js) וחלון הבחירה שלהם (ui/dividerdlg.js) */
+.ky-doc .dvo {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+body .dlg.dv-dlg {
+  width: min(820px, 96vw);
+}
+.dv-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: min(620px, 74vh);
+}
+.dv-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 14px;
+}
+.dv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dv-field:first-child {
+  flex: 1 1 230px;
+}
+.dv-field > :is(select, input[type='text']) {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+}
+.dv-field > input[type='text'] {
+  width: 100%;
+}
+.dv-field > .dcp-colors {
+  min-height: 30px;
+}
+.dv-top > [hidden] {
+  display: none !important;
+}
+.dv-dlg .dv-prev {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 84px;
+  max-height: 210px;
+  overflow: hidden;
+  padding: 4px 90px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+/* המפריד בכרטיס של הגלריה, מוקטן */
+.dv-sample {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 116px;
+  overflow: hidden;
+  zoom: 0.5;
+  font-size: 22px;
+}
+/* בגלריה כל הכיתובים באותו גודל, ולא בגודל של הטקסט בחיבור */
+.dv-sample.ky-doc .dvo {
+  font-size: inherit;
+}

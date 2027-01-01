@@ -207,7 +207,8 @@ const table = (t, find, book) => {
   // שורה שכל התאים בה ממשיכים מיזוג אינה מצוירת, ולכן גם לא נספרת בגובה של התא
   const tall = (r, n) => t.rows.slice(r, r + n).filter(row => row.length).length || 1
   return N.table.create(
-    { borders: t.lines || null },
+    // הרוחב של העמודות כאן יחסי, והטבלה ברוחב הטקסט. המנוע הקודם לא מכיר את fit, ושם זה תמיד כך
+    { borders: t.lines || null, fit: 'window' },
     t.rows
       .map((row, r) => [row, r])
       .filter(([row]) => row.length)

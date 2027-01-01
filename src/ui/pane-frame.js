@@ -71,6 +71,8 @@ export function addPane(frame, address, { width, resized, keep }) {
     },
     top: () => doc.getElementById('editor_sdk').getBoundingClientRect().top,
     bottom: () => doc.getElementById('editor_sdk').getBoundingClientRect().bottom,
+    /** דף אחר באותה מסגרת @param {string} address */
+    load: address => (pane.src = address),
     get contentWindow() {
       return pane.contentWindow
     },

@@ -11,7 +11,7 @@ const copy = (a, b) => {
   for (const n of fs.readdirSync(a)) if (n !== '__pycache__') copy(path.join(a, n), path.join(b, n))
 }
 fs.rmSync(root, { recursive: true, force: true })
-for (const d of ['src', 'tests', 'docs']) copy(path.join(from, d), path.join(root, d))
+for (const d of ['src', 'tests', 'docs', 'engine-next']) copy(path.join(from, d), path.join(root, d))
 for (const f of ['check.py', 'build.py', 'take-shared.py', 'ENGINE.txt', 'VERSION', 'TAG.txt']) copy(path.join(from, f), path.join(root, f))
 fs.symlinkSync(path.join(from, 'engine'), path.join(root, 'engine'), 'junction')
 const python = (...args) => {
@@ -35,6 +35,7 @@ try {
   ok('line ends of Windows are not a change', during(LIB, text.replace(/\r?\n/g, '\r\n'), check).good)
   caught('a changed library', during(LIB, text + '\n', check), ['src/shared/lib', 'gematria.js: changed'])
   caught('a changed document', during(DOC, Buffer.concat([read(DOC), Buffer.from('x')]), check), ['tests/shared', 'notes-own.docx: changed'])
+  caught('a change in the new layout engine', during(at('engine-next/src/util.js'), read(at('engine-next/src/util.js')) + '\n', check), ['engine-next', 'src/util.js: changed'])
   caught('a missing file', during(LIB, null, check), ['gematria.js: missing'])
   caught('a file that was added by hand', during(at('src/shared/lib/mine.js'), '// © רושם\n', check), ['mine.js: not in LOCK.json'])
   caught('the build stops too', during(LIB, text + '\n', build), ['gematria.js: changed'])

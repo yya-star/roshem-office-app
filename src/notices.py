@@ -6,6 +6,7 @@
 NOTICE.txt says whose the program is, that ONLYOFFICE was modified, and where the source is. COMPONENTS.txt holds the
 licences of what is inside it and is not part of ONLYOFFICE, whose own list is 3DPARTYLICENSE.txt.
 """
+import json
 import subprocess
 import sys
 from datetime import date
@@ -13,6 +14,7 @@ from pathlib import Path
 
 go, vendor, dist = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 root = Path(__file__).resolve().parent.parent
+lock = json.loads((root / 'engine-next/LOCK.json').read_text(encoding='utf-8'))
 version = (root / 'VERSION').read_text(encoding='utf-8').strip()
 tag = (root / 'TAG.txt').read_text(encoding='utf-8').split()[-1]
 
@@ -23,8 +25,8 @@ Copyright (C) Ascensio System SIA, 2009-2026
 
 This is a modified version, last modified on {date.today():%Y-%m-%d}. Added: systems of notes, the Roshem page layout,
 search and text tools, a local server and a window of its own. Removed: parts that are not in use, among them
-converters of file formats that the program does not open. The page layout engine of Roshem, {(root / 'ENGINE.txt').read_text(encoding='utf-8').split()[0]}, is included
-with its source, under the same licence. So are the libraries that Roshem shares between its programs (src/shared/lib).
+converters of file formats that the program does not open. The page layout engine of Roshem is included with its source, under the
+same licence, twice: {(root / 'ENGINE.txt').read_text(encoding='utf-8').split()[0]}, and {lock['version']} (commit {lock['commit'][:7]}). So are the libraries that Roshem shares between its programs (src/shared/lib).
 Copyright (C) 2026 YYA_STAR, for the additions and the changes
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General

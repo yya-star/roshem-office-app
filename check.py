@@ -63,11 +63,11 @@ for f in code:
     if layer == 'editor' and topic and f"../{name}" not in (SRC / 'addon/configs/word.json').read_text(encoding='utf-8'):
         bad.append(f'{name}: לא רשום ב־addon/configs/word.json')
 
-# העותקים של הספרייה המשותפת נעולים: מתקנים אותם ברושם, ולוקחים שוב
+# העותקים של הספרייה המשותפת ושל מנוע העימוד החדש נעולים: מתקנים אותם ברושם, ולוקחים שוב
 take = importlib.util.spec_from_file_location('take_shared', ROOT / 'take-shared.py')
 tool = importlib.util.module_from_spec(take)
 take.loader.exec_module(tool)
-for folder in ('src/shared/lib', 'tests/shared'):
+for folder in ('src/shared/lib', 'tests/shared', 'engine-next'):
     bad += [f'{folder}: {x}' for x in tool.problems(ROOT / folder)]
 
 for f in sorted((ROOT / 'tests').glob('*.js')):

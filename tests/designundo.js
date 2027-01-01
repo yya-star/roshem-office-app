@@ -7,6 +7,12 @@ let bad = 0
 const ok = (name, v, more = '') => { console.log((v ? 'ok   ' : 'FAIL ') + name, v ? '' : JSON.stringify(more)?.slice(0, 900)); if (!v) bad++ }
 
 ;(async () => {
+  // מסמך שכבר נבחר בו עימוד. בלי בחירה אין בו רשומה, וזה נבדק ב־keepsdoc.js
+  const first = await start(file)
+  await (await first.page.waitForFrame(f => /\/pane\//.test(f.url()))).waitForFunction(() => window.RoshemPane?.last, { timeout: 40000 }); await wait(800)
+  await first.page.frames().find(f => /\/pane\//.test(f.url())).evaluate(() => RoshemPane.settings.save()); await wait(300)
+  await first.page.evaluate(() => RoshemHost.save()); await wait(1500)
+  await first.stop()
   const s = await start(file), { page } = s
   try {
     const pane = await page.waitForFrame(f => /\/pane\//.test(f.url())), ed = page.frames().find(f => /documenteditor/.test(f.url()))

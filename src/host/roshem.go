@@ -15,7 +15,8 @@ import (
 	"strings"
 )
 
-// קבצים של רושם: ‎.ktav, או מסמך Word שנשמר מרושם והמערכות בו עוד לא כתובות כמו שהעורך כאן מצפה.
+// קבצים של רושם: ‎.ktav, או מסמך Word שנשמר מרושם, עם ההגדרות שלו, והמערכות בו עוד לא כתובות כמו שהעורך כאן מצפה.
+// בלי ההגדרות אין מה להמיר: את השם הישן של הסגנונות העורך מכיר, והוא נשאר כמו בקובץ (note-systems/editor/systems.js).
 // ההמרה נעשית בחלון, בקוד של רושם (src/features/roshem-files/pane/import.js), ועד אז המסמך ממתין כאן כמו שהוא
 
 var (
@@ -28,7 +29,7 @@ func fromRoshem(docx []byte) bool {
 	if err != nil {
 		return false
 	}
-	list, meta := false, false
+	old, list, meta := false, false, false
 	for _, f := range z.File {
 		custom := strings.HasPrefix(f.Name, "customXml/item")
 		if !custom && f.Name != "word/styles.xml" && f.Name != "word/document.xml" {
@@ -46,14 +47,12 @@ func fromRoshem(docx []byte) bool {
 		case custom:
 			meta = meta || bytes.Contains(data, []byte("urn:ktavya:meta"))
 		case f.Name == "word/styles.xml":
-			if oldSystem.Match(data) {
-				return true
-			}
+			old = oldSystem.Match(data)
 		default:
 			list = listNote.Match(data)
 		}
 	}
-	return list && meta
+	return (old || list) && meta
 }
 
 // hold מחזיק קובץ של רושם עד שהחלון ימיר אותו

@@ -70,12 +70,22 @@
 	const api = (window['RoshemEditor'] = window['RoshemEditor'] || {});
 	const logic = () => Asc.editor.WordControl.m_oLogicDocument;
 
+	// בקבצים ישנים של רושם הסגנון נקרא "כתביא – …". השם נשאר כך בקובץ, ובתוכנה הוא כמו השם של היום
+	const OWN = 'רושם – ',
+		OLD = 'כתביא – ';
+	api.styleName = (styles, id) => {
+		const name = styles.Get_Name(id) || '';
+		return name.startsWith(OLD) ? OWN + name.slice(OLD.length) : name;
+	};
+	/** @param {string} own השם בלי הקידומת @returns {string|null} הסגנון, בשם של היום או בשם הישן */
+	api.styleOf = (styles, own) => styles.GetStyleIdByName(OWN + own) || styles.GetStyleIdByName(OLD + own) || null;
+
 	/** כל הסגנונות של הערות במסמך, וגם מערכת שנוספה ועוד אין בה הערות */
 	api['systems'] = () => {
 		const doc = logic(),
 			styles = doc.GetStyles(),
 			used = new Map([[styles.GetDefaultFootnoteText(), 0]]);
-		for (const id in styles.Style) if (/^רושם – /.test(styles.Style[id].GetName()) && styles.Style[id].GetType() === styletype_Paragraph) used.set(id, 0);
+		for (const id in styles.Style) if (api.styleName(styles, id).startsWith(OWN) && styles.Style[id].GetType() === styletype_Paragraph) used.set(id, 0);
 		for (const note of doc.GetFootnotesList(null, null)) {
 			const id = systemOf(note);
 			used.set(id, (used.get(id) || 0) + 1);
@@ -85,7 +95,7 @@
 				c = pr.Color;
 			return {
 				'id': id,
-				'name': styles.Get_Name(id) || '',
+				'name': api.styleName(styles, id),
 				'main': id === styles.GetDefaultFootnoteText(),
 				'color': c && !c.Auto ? '#' + [c.r, c.g, c.b].map(v => v.toString(16).padStart(2, '0')).join('') : null,
 				'font': pr.RFonts.CS?.Name || pr.RFonts.Ascii?.Name || null,
@@ -98,8 +108,9 @@
 	/** מערכת חדשה היא סגנון חדש, מבוסס על סגנון הערת השוליים, בצבע ובגופן משלו. כאן בלי לפתוח פעולה, כדי שביטול אחד יחזיר גם כמה מערכות */
 	api.newSystem = look => {
 		const styles = logic().GetStyles(),
-			name = 'רושם – ' + look['name'];
-		if (styles.GetStyleIdByName(name)) return styles.GetStyleIdByName(name);
+			name = OWN + look['name'],
+			known = api.styleOf(styles, look['name']);
+		if (known) return known;
 		const style = new AscWord.CStyle(name, styles.GetDefaultFootnoteText(), null, styletype_Paragraph, false);
 		style.SetQFormat(true);
 		const pr = { Color: color(look['color']) };
@@ -132,7 +143,7 @@
 		if (!style || doc.IsSelectionLocked(AscCommon.changestype_Document_Styles)) return false;
 		const was = api.innerName(styles, id);
 		doc.StartAction(AscDFH.historydescription_Document_AddNewStyle);
-		if (id !== styles.GetDefaultFootnoteText() && look['name']) style.Set_Name('רושם – ' + look['name']);
+		if (id !== styles.GetDefaultFootnoteText() && look['name'] && api.styleName(styles, id) !== OWN + look['name']) style.Set_Name(OWN + look['name']);
 		const text = style.TextPr.Copy();
 		if (look['color']) {
 			const c = color(look['color']);

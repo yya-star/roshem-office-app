@@ -57,6 +57,7 @@
   "many2": { "file": "many", "args": ["@many:7:20"] },
   "engines": { "args": ["clean.docx", "@out"] },
   "record": { "args": ["clean.docx", "@out"] },
+  "keepsdoc": { "args": ["@out"] },
   "recover": { "args": ["clean.docx", "other/page.doc"] },
   "designundo": { "args": ["clean.docx", "@out"] },
   "printask": { "args": ["many/mix.docx", "@out"] },

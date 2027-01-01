@@ -5,6 +5,22 @@
 
 	const api = window['RoshemEditor'];
 
+	/** אותה מערכת יכולה להגיע בשם הישן, "כתביא – …", ולהיות כאן בשם של היום, או להיפך. ההערות עוברות לסגנון שכבר היה */
+	const merge = (doc, had) => {
+		const styles = doc.GetStyles(),
+			kept = new Map(),
+			moved = new Map();
+		for (const id of [...had, ...Object.keys(styles.Style).filter(id => !had.has(id))]) {
+			const name = api.styleName(styles, id);
+			if (!name.startsWith('רושם – ') || styles.Get(id).GetType() !== styletype_Paragraph) continue;
+			if (!kept.has(name)) kept.set(name, id);
+			else if (!had.has(id)) moved.set(id, kept.get(name));
+		}
+		if (!moved.size) return;
+		for (const p of doc.GetAllParagraphs()) if (moved.has(p.Style_Get())) p.Style_Add(moved.get(p.Style_Get()));
+		for (const id of moved.keys()) styles.Remove(id);
+	};
+
 	/**
 	 * @param {any[]} files data – המסמך בתבנית של העורך; images – שם התמונה ← הכתובת שלה; title – כותרת לפניו, או ריק
 	 * @param {{ page: boolean, end: boolean }} how page – כל אחד בעמוד חדש; end – בסוף החיבור, ולא במקום הסמן
@@ -22,7 +38,8 @@
 		}
 		if (manager.checkLocked()) return false;
 		const heading = doc.GetStyles().Get_Default_Heading(0),
-			plain = doc.GetStyles().Get_Default_Paragraph();
+			plain = doc.GetStyles().Get_Default_Paragraph(),
+			had = new Set(Object.keys(doc.GetStyles().Style));
 		manager.startLongAction();
 		manager.startAction();
 		try {
@@ -45,6 +62,7 @@
 		} finally {
 			// העורך שומר בצד את רשימות הפסקאות וההערות, והן נקראו תוך כדי ההוספה: בלי זה הן לא היו נספרות ולא ממוספרות
 			doc.ClearListsCache();
+			merge(doc, had);
 			api.recount();
 			manager.finalizeAction();
 			editor.endInsertDocumentUrls();

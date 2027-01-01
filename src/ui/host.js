@@ -236,6 +236,7 @@ async function start() {
   if (!loading) reserve()
 }
 
+let shownWith = '' // ההגדרות שהמסמך מוצג בהן כל עוד לא נבחר בו עימוד. הן לא נרשמות בו
 let wantedPreset = '' // התבנית של חיבור חדש
 let imported = null // מה שיצא מקובץ של רושם: התבנית שלו, והודעה
 async function show(d, preset = '') {
@@ -312,7 +313,7 @@ async function ready() {
     }, 1500)
   editor.settingsUndone(text => {
     marked = '' // עד שהחלונית תענה: שמירה בינתיים לא תחזיר את מה שבוטל
-    if (!otherEngine()) toPane({ type: 'settings', text, undone: true })
+    if (!otherEngine()) toPane({ type: 'settings', text: text || shownWith, undone: true })
   })
   const names = knownNames(fonts)
   if (names !== null) fontNames = names
@@ -360,7 +361,7 @@ async function ready() {
 let fontNames = null // השמות של הגופנים שבמחשב, כשהם כבר ידועים
 /** כל מה שהחלונית צריכה לדעת על המסמך */
 function present() {
-  toPane({ type: 'settings', text: editor.settings(), title: doc.name.replace(/\.\w+$/, '') })
+  toPane({ type: 'settings', text: editor.settings() || shownWith, title: doc.name.replace(/\.\w+$/, '') })
   toPane({ type: 'fonts', list: fonts })
   if (fontNames !== null) toPane({ type: 'names', css: fontNames })
   editor.listen(changed)
@@ -702,7 +703,13 @@ addEventListener('message', async e => {
     if (editor) save()
   } else if (m.type === 'settings') {
     // תשובה על ביטול: בינתיים אפשר היה לבטל עוד, ואז תבוא עוד אחת
-    if (m.undone && editor.settings() !== m.text) return
+    if (m.undone && (editor.settings() || shownWith) !== m.text) return
+    // רק בחירה של המשתמש יוצרת רשומה. פתיחה ושם חדש למערכת הם לא בחירה של עימוד
+    if ((m.quiet || m.joined) && !editor?.settings()) {
+      shownWith = m.text
+      marked = ''
+      return
+    }
     marked = m.marked
     editor?.setSettings(stamped ? marked : m.text, m.quiet, m.joined)
     if (editor) otherEngine()

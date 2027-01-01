@@ -79,16 +79,20 @@ const { start } = require('./drive'), wait = ms => new Promise(r => setTimeout(r
 
     // אותו דבר בתצוגת רושם, דרך המתג
     id = await make()
-    const knob = await ed.$('#roshem-side-view'), layout = await ed.$('#roshem-side-layout'), a = await layout.boundingBox(), b = await knob.boundingBox()
-    ok('the switch is on the left, under the layout button', b.x < 40 && b.y > a.y + a.height - 1 && b.y < a.y + 90, [a, b])
-    await knob.click(); await wait(2500)
-    ok('one click: the view of Roshem', (await view()) === 'page' && (await knob.evaluate(e => e.getAttribute('aria-checked'))) === 'true')
+    const pick = id => ed.$('#roshem-side-' + id), office = await pick('office'), roshem = await pick('roshem'), box = []
+    for (const id of ['office', 'roshem', 'layout']) box.push(await (await pick(id)).boundingBox())
+    ok('one switch of three on the left', box.every((b, i) => b.x < 40 && b.width > 20 && (!i || b.y > box[i - 1].y + 15)) && box[2].y < box[0].y + 80, box)
+    const pressed = () => ed.evaluate(() => [...document.querySelectorAll('#roshem-side-view [aria-pressed=true]')].map(b => b.id.slice(12)).join())
+    await roshem.click(); await wait(2500)
+    ok('one click: the view of Roshem', (await view()) === 'page' && (await pressed()) === 'roshem', await pressed())
     await page.keyboard.type('ש'); await wait(700)
     ;[t] = await looks(id)
     ok('writing after the mark there', t.text === 'אב\u0002שגד' && same(t, 'ש'), t)
     if (process.argv[3]) await page.screenshot({ path: process.argv[3] })
-    await knob.click(); await wait(500)
-    ok('another click: back to Office', (await view()) === 'write' && (await knob.evaluate(e => e.getAttribute('aria-checked'))) === 'false')
+    await office.click(); await wait(500)
+    ok('back to Office', (await view()) === 'write' && (await pressed()) === 'office', await pressed())
+    await (await pick('layout')).click(); await wait(500)
+    ok('side by side', (await view()) === 'side' && (await pressed()) === 'layout', await pressed())
     const errors = [...new Set(s.errors)].filter(e => !/404|themes|JSHandle|Permissions policy|service|unload/i.test(e))
     ok('no errors', !errors.length, errors)
   } finally {

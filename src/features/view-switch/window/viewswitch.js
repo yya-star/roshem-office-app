@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// המתג "אופיס / רושם" בשורת המצב, שרואים מכל לשונית. בתצוגת רושם נוספת לידו הבחירה בין רציף לדפים
+// המתג "אופיס / רושם / זה לצד זה" בשורת המצב, שרואים מכל לשונית. בתצוגת רושם נוספת לידו הבחירה בין רציף לדפים
 import { builder } from '../../../shared/dom.js'
 
 const STYLE = `
@@ -12,7 +12,7 @@ const STYLE = `
   .roshem-view button:focus-visible { outline: 2px solid #2b4a6f; outline-offset: -3px; }
 `
 
-/** @param {any} frame החלון של העורך @param {{ office: () => void, roshem: () => void, mode: (kind: string) => void, notes: () => void }} act */
+/** @param {any} frame החלון של העורך @param {{ office: () => void, roshem: () => void, beside: () => void, mode: (kind: string) => void, notes: () => void }} act */
 export function addSwitch(frame, act) {
   const doc = frame.document,
     el = builder(doc)
@@ -23,7 +23,8 @@ export function addSwitch(frame, act) {
   }
   const view = group('תצוגה', [
       ['office', 'אופיס', 'דפי הכתיבה של אופיס (F8)', act.office],
-      ['roshem', 'רושם', 'כתיבה בתצוגה של רושם (F8)', act.roshem]
+      ['roshem', 'רושם', 'כתיבה בתצוגה של רושם (F8)', act.roshem],
+      ['side', 'זה לצד זה', 'דפי הכתיבה, ולצידם העימוד (Shift+F8)', act.beside]
     ]),
     kind = group('תצוגת רושם', [
       ['flow', 'רציף', 'בלי עמודים, וכל ביאור נפתח בלחיצה על הציון (Ctrl+F8)', () => act.mode('flow')],
@@ -36,7 +37,8 @@ export function addSwitch(frame, act) {
     notes: open => press('notes', open),
     mode(now) {
       const inRoshem = now === 'flow' || now === 'page'
-      press('office', !inRoshem)
+      press('office', now === 'write')
+      press('side', now === 'side')
       press('roshem', inRoshem)
       press('flow', now === 'flow')
       press('page', now === 'page')

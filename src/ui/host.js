@@ -285,11 +285,12 @@ async function ready() {
     setPref('roshem-autosave', on ? '1' : '0')
     toast(!on ? 'המסמך יישמר לקובץ רק כששומרים' : doc.saved ? 'המסמך יישמר לקובץ לבד, כל כמה דקות' : 'המסמך יישמר לקובץ לבד, אחרי השמירה הראשונה')
   }, join: join.pick, typed: createTyped({ editor, systems: () => systems, label, toast, back: toEditor }).open, presets: PRESETS, copy: copies.save, split: split.open, styled: styled.open, create, open: pick, saveAs: () => save(true), mode: setMode, roshem, template: value => toPane({ type: 'template', value }), design, print: () => print('print'), booklet: () => print('booklet'), addSystem, editSystem, addNote, moveNote, moveMark, ...tools })
-  viewSwitch = addSwitch(frame, { office: () => setMode('write'), roshem, mode: setMode, notes: () => openNotes(!kept.notes) })
+  const views = { office: () => setMode('write'), roshem, beside: () => setMode('side') }
+  viewSwitch = addSwitch(frame, { ...views, mode: setMode, notes: () => openNotes(!kept.notes) })
   openNotes(!!kept.notes)
-  extras = addExtras(frame, { ...about, editor, fonts, systems: () => systems, label, issues: () => (mode === 'write' ? [] : issues), toPane, toast, back: toEditor, fit, loose, side: () => toggle('side'), view: () => toggle('view'), design })
-  // נפתח בלי העימוד שלצד הכתיבה. מי שעבד בתצוגת רושם חוזר אליה
-  setMode(kept.mode === 'flow' || kept.mode === 'page' ? kept.mode : 'write')
+  extras = addExtras(frame, { ...about, editor, fonts, systems: () => systems, label, issues: () => (mode === 'write' ? [] : issues), toPane, toast, back: toEditor, fit, loose, views, design })
+  // נפתח במצב שנבחר במתג בפעם האחרונה
+  setMode(MODES.includes(kept.mode) ? kept.mode : 'write')
   const touched = api.roshem_isModified()
   if (wantedPreset && prepare(wantedPreset, editor, editor.systems().find(s => s.main)) && !touched) api.roshem_saved() // מסמך ריק, שעוד אין בו מה לשמור
   // רק מכאן אפשר לכתוב: לפני כן החלון לא שואל על מה שלא נשמר
@@ -382,7 +383,8 @@ function setMode(next, passing = false) {
   mode = next
   if (mode === 'side' || mode === 'page') strip = false
   if (mode === 'flow') strip = true
-  keep({ mode, ...(inPane() && !passing && { kind: mode }) })
+  // העימוד שנפתח לצד הכתיבה רק כדי להדפיס או לעצב לא נבחר במתג, ולכן לא נזכר
+  if (!(passing && mode === 'side')) keep({ mode, ...(inPane() && !passing && { kind: mode }) })
   pane.show(mode)
   pane.room(designing && mode === 'side')
   tab.mode(mode, kind())
@@ -414,7 +416,7 @@ function toggle(to) {
 /** עיצוב, ליטוש והדפסה הם של העמודים */
 function toPages() {
   if (mode === 'flow') setMode('page', true)
-  else if (mode === 'write') setMode('side')
+  else if (mode === 'write') setMode('side', true)
 }
 function design() {
   const on = !designing || mode === 'write' || mode === 'flow'

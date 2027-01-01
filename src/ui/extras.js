@@ -122,7 +122,7 @@ export function addExtras(frame, on) {
     data = createData(frame, { ...on, texts, go }),
     dataPanel = side.panel('data', 'נתוני החיבור ומראי מקומות', data),
     help = side.panel('help', 'מדריך (F1)', createHelp(frame)),
-    layout = side.layout(on.side, on.view, on.design)
+    layout = side.layout(on.views, on.design)
   const tools = createTools({ ...on, texts, picker: () => picker, smart })
 
   const openFind = replace => search.open(replace, editor.picked())

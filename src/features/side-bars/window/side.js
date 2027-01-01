@@ -129,7 +129,7 @@ export function addSide(frame, version, dated, license) {
      * @param {{ office: () => void, roshem: () => void, beside: () => void }} act @param {() => void} design */
     layout(act, design) {
       const choice = (id, title, press, face) => el('button', { id: 'roshem-side-' + id, type: 'button', title, 'aria-pressed': 'false', onclick: press }, face)
-      const office = choice('office', 'דפי הכתיבה של אופיס (F8)', act.office, 'אופיס'),
+      const office = choice('office', 'דפי הכתיבה, כמו ב־Word (F8)', act.office, 'Word'),
         roshem = choice('roshem', 'כתיבה בתצוגה של רושם (F8)', act.roshem, 'רושם'),
         beside = choice('layout', 'זה לצד זה: דפי הכתיבה, ולצידם העימוד (Shift+F8)', act.beside, icon(el, ICONS.layout))
       beside.setAttribute('aria-label', 'זה לצד זה')

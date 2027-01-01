@@ -31,7 +31,7 @@ let doc = null, // { id, name }
   editor = null, // RoshemEditor שבתוך העורך
   api = null,
   tab = null,
-  viewSwitch = null, // אופיס או רושם, בשורת המצב
+  viewSwitch = null, // Word או רושם, בשורת המצב
   pane = null, // המסגרת של העימוד, בתוך החלון של העורך
   systems = [],
   extras = null, // החיפוש, הגופנים וכלי הטקסט
@@ -366,7 +366,7 @@ function changed(data) {
   extras.changed()
 }
 
-// תצוגת אופיס: write – דפי הכתיבה; side – ולצידם העימוד.
+// תצוגת Word: write – דפי הכתיבה; side – ולצידם העימוד.
 // תצוגת רושם: page – כותבים בתוך העמוד המעומד; flow – ברצף, בלי עמודים
 const MODES = ['write', 'side', 'page', 'flow']
 const inPane = () => mode === 'page' || mode === 'flow'
@@ -407,7 +407,7 @@ function caretTop() {
   return y !== null && y > pane.top() && y < pane.bottom() ? y : null
 }
 const roshem = () => setMode(kind())
-/** view – אופיס או רושם; kind – רציף או דפים; side – העימוד לצד הכתיבה */
+/** view – Word או רושם; kind – רציף או דפים; side – העימוד לצד הכתיבה */
 function toggle(to) {
   if (to === 'view') return inPane() ? setMode('write') : roshem()
   if (to === 'kind') return inPane() ? setMode(mode === 'flow' ? 'page' : 'flow') : roshem()

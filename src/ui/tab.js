@@ -42,7 +42,7 @@ export function addTab(frame, act) {
   button(at('check'), 'btn-ic-review', 'בדיקה', 'הערות ריקות, גופנים חסרים, רווחים כפולים וסוגריים לא סגורים', act.check)
   const modes = {}
   for (const [id, icon, name, hint] of [
-    ['write', 'btn-big-text', 'תצוגת אופיס', 'דפי הכתיבה של אופיס, כמו ב־Word (F8)'],
+    ['write', 'btn-big-text', 'תצוגת Word', 'דפי הכתיבה, כמו ב־Word (F8)'],
     ['roshem', 'btn-edit-text', 'תצוגת רושם', 'כתיבה כמו ברושם, על אותו מסמך (F8). בחץ בוחרים רציף או דפים'],
     ['side', 'btn-columns', 'זה לצד זה', 'דפי הכתיבה, ולצידם העימוד (Shift+F8)']
   ])

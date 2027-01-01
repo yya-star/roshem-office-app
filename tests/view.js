@@ -1,4 +1,4 @@
-// node view.js <docx> <big.docx> <out dir>: המתג בין תצוגת אופיס לתצוגת רושם – קיצורים, שורת המצב, אותה אות ואותו גובה, זיכרון, ביטול, וזמן המעבר
+// node view.js <docx> <big.docx> <out dir>: המתג בין תצוגת Word לתצוגת רושם – קיצורים, שורת המצב, אותה אות ואותו גובה, זיכרון, ביטול, וזמן המעבר
 const path = require('path'), places = require('./places')
 const { start } = require('./drive')
 const wait = ms => new Promise(r => setTimeout(r, ms))
@@ -14,7 +14,7 @@ const open = async (file, opts) => {
   // הגובה של הסמן בתוך החלון של העורך, בתצוגה שרואים
   const height = async () => {
     const top = await ed.evaluate(() => document.getElementById('editor_sdk').getBoundingClientRect().top)
-    if ((await now()).view.startsWith('אופיס')) return (await ed.evaluate(() => RoshemEditor.caretTop())) - top
+    if ((await now()).view.startsWith('Word')) return (await ed.evaluate(() => RoshemEditor.caretTop())) - top
     return pane.evaluate(() => { const c = document.querySelector('#cursor i'); return c.hidden ? -999 : c.getBoundingClientRect().top })
   }
   return { s, page, pane, ed, press, now, ready, height, shot: (n, out) => page.screenshot({ path: path.join(out, n + '.png'), captureBeyondViewport: false }) }
@@ -25,7 +25,7 @@ const open = async (file, opts) => {
   try {
     const { page, pane, ed, press, now, ready, height, shot } = t
     await page.evaluate(() => RoshemHost.mode('write')); await wait(500); await ed.evaluate(() => document.querySelector('a[data-tab=roshem]').click()); await wait(200)
-    ok('starts from Office', (await now()).view === 'אופיס', await now()); await shot('v1', out)
+    ok('starts from Office', (await now()).view === 'Word', await now()); await shot('v1', out)
     await ed.evaluate(() => { const T = RoshemEditor.texts().filter(b => !b.sys); RoshemEditor.place({ id: T[7].id, unit: 40 }) }); await wait(300)
     const sel = () => ed.evaluate(() => JSON.stringify(RoshemEditor.cursor())), a = await sel(), h = await height()
     await press('F8'); await ready(true); await wait(500); await shot('v2', out)
@@ -34,7 +34,7 @@ const open = async (file, opts) => {
     await page.keyboard.type('מילה ', { delay: 25 }); await wait(500)
     const h2 = await height(), b = await sel()
     await press('F8'); await wait(700); await shot('v3', out)
-    ok('F8 again: Office, same letter and height', (await now()).view === 'אופיס' && (await sel()) === b && Math.abs((await height()) - h2) < 12, [await now(), h2, await height()])
+    ok('F8 again: Office, same letter and height', (await now()).view === 'Word' && (await sel()) === b && Math.abs((await height()) - h2) < 12, [await now(), h2, await height()])
     ok('what was typed is there', await ed.evaluate(() => RoshemEditor.texts().filter(b => !b.sys)[7].text.includes('מילה ')))
     await press('KeyZ', 'Control'); await wait(400)
     for (let i = 0; i < 4; i++) await press('KeyZ', 'Control'); await wait(500)
@@ -46,7 +46,7 @@ const open = async (file, opts) => {
     const m = await pane.evaluate(places); ok('every letter has its place', !m.wrong && !m.short, m)
     const click = id => ed.evaluate(id => document.getElementById('roshem-view-' + id).click(), id)
     await click('flow'); await ready(true); await wait(300); const f = await now(); await click('office'); await wait(400); const o = await now(); await click('roshem'); await wait(600)
-    ok('the status bar switch', f.view === 'רושם/רציף' && o.view === 'אופיס' && (await now()).view === 'רושם/רציף', [f, o, await now()])
+    ok('the status bar switch', f.view === 'רושם/רציף' && o.view === 'Word' && (await now()).view === 'רושם/רציף', [f, o, await now()])
     await click('side'); await wait(600); ok('side by side, in the same switch', (await now()).view === 'זה לצד זה' && (await now()).box === 'side', await now()); await shot('v5', out); await click('roshem'); await ready(true)
     await ed.evaluate(() => document.querySelector('a[data-tab=home]').click()); await wait(200)
     ok('it is seen from every tab', await ed.evaluate(() => { const r = document.getElementById('roshem-view-office').getBoundingClientRect(); return r.width > 20 && r.bottom <= innerHeight && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2).id === 'roshem-view-office' }))

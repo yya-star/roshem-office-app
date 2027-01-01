@@ -54,6 +54,7 @@
   "many2": { "file": "many", "args": ["@many:7:20"] },
   "record": { "args": ["clean.docx", "@out"] },
   "recover": { "args": ["clean.docx", "other/page.doc"] },
+  "printask": { "args": ["many/mix.docx", "@out"] },
   "print": { "args": ["clean.docx", "@out/p.pdf"] },
   "prefs": { "args": ["clean.docx", "@out"] },
   "again": { "args": ["clean.docx", "@out"] },

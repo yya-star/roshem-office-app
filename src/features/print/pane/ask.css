@@ -1,0 +1,8 @@
+/* האזהרה לפני הדפסה */
+dialog.ask { border: 1px solid #c8ccd2; border-radius: 8px; padding: 18px 22px; max-width: 380px; box-shadow: 0 8px 30px #0003; }
+dialog.ask::backdrop { background: #0002; }
+dialog.ask p { margin: 0 0 8px; line-height: 1.5; }
+dialog.ask #ask-what { font-size: 15px; font-weight: 600; }
+dialog.ask .ends { display: flex; gap: 8px; margin-top: 16px; }
+dialog.ask button { font: inherit; padding: 6px 20px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; color: inherit; cursor: pointer; }
+dialog.ask button[value=ok] { background: #2b4a6f; border-color: #2b4a6f; color: #fff; }

@@ -2,7 +2,7 @@
 // חיפוש והחלפה, בסרגל הצד של העורך במקום החיפוש שלו
 import { pref, setPref } from '../../../shared/prefs.js'
 import { builder, select } from '../../../shared/dom.js'
-import { FIND_SPECIALS, REPLACE_SPECIALS, search, invalid, active, replaceEdits } from './match.js'
+import { FIND_SPECIALS, REPLACE_SPECIALS, search, invalid, active, replaceEdits, lengthAfter } from './match.js'
 
 const SHOWN = 200 // תוצאות ברשימה
 const MARKED = 3000 // תוצאות שמסומנות על הדף
@@ -236,22 +236,22 @@ export function createFind(frame, on) {
     await editor.loadFonts([look.f])
     if (!standing()) return
     const h = hits[cur]
-    if (!editor.change(replaceEdits([h], r.value, o, look))) return on.toast('ההחלפה לא בוצעה')
+    const [edit] = replaceEdits([h], q.value, r.value, o, look)
+    if (!editor.change([edit])) return on.toast('ההחלפה לא בוצעה')
     // ממשיכים אחרי מה שהוחלף, גם אם הטקסט החדש עצמו מתאים לחיפוש
-    const grown = r.value || !styling() ? replaceEdits([h], r.value, o, look)[0].text.length : h.to - h.from
-    if (!h.last) editor.place({ id: h.id, unit: h.from + grown })
+    if (!h.last) editor.place({ id: h.id, unit: h.from + lengthAfter(edit, h) })
     run()
     if (hits.length) go(cur)
   }
   async function replaceAll() {
     if (timer) run()
-    let edits = replaceEdits(hits, r.value, o, look)
+    let edits = replaceEdits(hits, q.value, r.value, o, look)
     const at = editor.edits()
     await editor.loadFonts([look.f])
     if (editor.edits() !== at) {
       if (!open) return
       run()
-      edits = replaceEdits(hits, r.value, o, look)
+      edits = replaceEdits(hits, q.value, r.value, o, look)
     }
     const n = editor.change(edits)
     run()

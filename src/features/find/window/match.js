@@ -209,22 +209,34 @@ function finish(blocks, hits) {
   return hits
 }
 
-/** הטקסט שנכנס במקום מה שנמצא: סימנים מיוחדים, ובביטוי רגולרי גם ‎$1 */
+const OBJECTS = /[\u0002\ufffc]/g
+/** מה שנכנס במקום מה שנמצא: סימנים מיוחדים, ובביטוי רגולרי גם ‎$1. ‎^& הראשון הוא מה שנמצא עצמו, עם העיצוב וההערות שבו, ולכן רק מוסיפים סביבו
+ * @returns {{ text: string } | { around: string[] }} */
 export function replacement(rv, hit, o) {
-  if (o.regex) rv = rv.replace(/\$(\d)/g, (all, n) => hit.groups?.[n] ?? (n < (hit.groups?.length || 0) ? '' : all))
-  return rv.replace(/\^([plt&^])/g, (all, c) => ({ p: '\r', l: '\n', t: '\t', '&': hit.found, '^': '^' })[c])
+  const parts = ['']
+  for (const [piece, c, n] of rv.matchAll(/\^([plt&^])|\$(\d)|[^]/gu)) {
+    if (c === '&' && parts.length === 1) parts.push('')
+    else if (c) parts[parts.length - 1] += { p: '\r', l: '\n', t: '\t', '&': hit.found.replace(OBJECTS, ''), '^': '^' }[c]
+    else parts[parts.length - 1] += n && o.regex ? (hit.groups?.[n] ?? (n < (hit.groups?.length || 0) ? '' : piece)) : piece
+  }
+  return parts.length > 1 ? { around: parts } : { text: parts[0] }
 }
+/** כמה תווים יש במקום מה שנמצא, אחרי ההחלפה */
+export const lengthAfter = (e, hit) =>
+  e.around ? e.around.join('').length + hit.found.length : e.text === undefined ? hit.to - hit.from : e.text.length + (e.objects ? 0 : hit.found.match(OBJECTS)?.length || 0)
 
-/** @returns {any[]} השינויים להחלפה. שדה ריק עם עיצוב – הטקסט נשאר, ורק העיצוב משתנה */
-export function replaceEdits(hits, rv, o, look) {
+/** @param {string} q מה שחיפשו @returns {any[]} השינויים להחלפה. שדה ריק עם עיצוב – הטקסט נשאר, ורק העיצוב משתנה.
+ * ציוני הערות ותמונות יורדים רק כשחיפשו אותם עצמם, ב־^f או ב־^g */
+export function replaceEdits(hits, q, rv, o, look) {
   const { para, ...own } = look || {},
-    styled = Object.keys(own).length > 0
+    styled = Object.keys(own).length > 0,
+    objects = !o.regex && /^(\^[fg])+$/.test(q)
   return hits.map(h => ({
     id: h.id,
     ...(h.last && { last: h.last }),
     from: h.from,
     to: h.to,
-    ...((rv || !(styled || para)) && { text: replacement(rv, h, o) }),
+    ...((rv || !(styled || para)) && { ...replacement(rv, h, o), ...(objects && { objects }) }),
     ...(para && { para }),
     ...(styled && { look: own })
   }))

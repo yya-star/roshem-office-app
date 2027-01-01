@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// המתג "אופיס / רושם / זה לצד זה" בשורת המצב, שרואים מכל לשונית. בתצוגת רושם נוספת לידו הבחירה בין רציף לדפים
+// המתג "Word / רושם / זה לצד זה" בשורת המצב, שרואים מכל לשונית. בתצוגת רושם נוספת לידו הבחירה בין רציף לדפים
 import { builder } from '../../../shared/dom.js'
 
 const STYLE = `
@@ -22,7 +22,7 @@ export function addSwitch(frame, act) {
     return el('span', { class: 'roshem-view', role: 'group', 'aria-label': name }, buttons)
   }
   const view = group('תצוגה', [
-      ['office', 'אופיס', 'דפי הכתיבה של אופיס (F8)', act.office],
+      ['office', 'Word', 'דפי הכתיבה, כמו ב־Word (F8)', act.office],
       ['roshem', 'רושם', 'כתיבה בתצוגה של רושם (F8)', act.roshem],
       ['side', 'זה לצד זה', 'דפי הכתיבה, ולצידם העימוד (Shift+F8)', act.beside]
     ]),

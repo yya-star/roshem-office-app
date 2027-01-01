@@ -1,17 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // טופס העיצוב, לצד העמודים: לשונית לכל נושא, ובכל אחת מה שמשתמשים בו הרבה, והשאר תחת "עוד אפשרויות".
-// מה שאין לו משמעות בתבנית הנוכחית לא מוצג
-import { PAPERS, SPACING, HEAD, placesOf } from '../../../pane/settings.js'
-import { MARK_FORMATS, HEADING_FORMATS, PARA_NUM_FORMATS } from 'roshem/util.js'
-import { HEADING_DECOS } from 'roshem/doc/model.js'
-import { RULE_STYLES, SIDE_PLACES, SIDE_LOOKS, SIDE_ALIGN, SIDE_COLORS, SIDE_HEIGHTS } from 'roshem/doc/notelook.js'
-import { START_ON } from 'roshem/doc/pagerules.js'
+// מה שאין לו משמעות בתבנית הנוכחית לא מוצג.
+// הרשימות והפונקציות של המנוע ושל ההגדרות נכנסות כפרמטר (parts.js), ולכן הטופס לא מייבא אותם
 import { builder, select as choice } from '../../../shared/dom.js'
-import { buildMeta } from '../../../pane/book.js'
-import { roleKey, roleOf } from '../../templates/pane/record.js'
-import { createFields } from '../../commentary/pane/fields.js'
-import { buildPlaces } from '../../commentary/pane/places.js'
-import { pageOf } from '../../commentary/pane/arrange.js'
 
 const el = builder(document)
 const field = (label, input) => el('label', { class: input.type === 'checkbox' ? 'check' : '' }, el('span', {}, label), input)
@@ -56,7 +47,6 @@ const RESETS = [
   ['h3', 'מחדש גם ברמה 3']
 ]
 const ALIGNS = [['', 'כמו בתבנית'], ['right', 'בימין'], ['center', 'במרכז'], ['left', 'בשמאל']]
-const DECOS = Object.entries(HEADING_DECOS)
 const COVERS = [
   ['', 'בלי'],
   ['plain', 'פשוט'],
@@ -66,8 +56,6 @@ const COVERS = [
   ['dedication', 'הקדשה'],
   ['memorial', 'לעילוי נשמת']
 ]
-const HEAD_NUMS = [['', 'בלי'], ...Object.entries(HEADING_FORMATS).filter(([k]) => !['none', 'custom'].includes(k)).map(([k, f]) => [k, f.name])]
-const PARA_NUMS = [['', 'בלי'], ...Object.entries(PARA_NUM_FORMATS).filter(([k]) => k !== 'none').map(([k, f]) => [k, f.name])]
 const TABS = [
   ['page', 'דף'],
   ['text', 'טקסט'],
@@ -86,9 +74,11 @@ const opened = new Set()
 
 /**
  * @param {HTMLElement} root @param {import('../../../pane/settings.js').Settings} settings @param {import('../../../pane/book.js').Book} book @param {any} picker בורר הגופנים
+ * @param {typeof import('./parts.js').PARTS} parts
  * @param {{ changed: (again?: boolean) => void, close: () => void }} on changed(true) – גם הטופס עצמו השתנה
  */
-export function buildForm(root, settings, book, picker, { changed, close }) {
+export function buildForm(root, settings, book, picker, parts, { changed, close }) {
+  const { PAPERS, SPACING, HEAD, MARKS, HEAD_NUMS, PARA_NUMS, DECOS, RULE_STYLES, SIDE_PLACES, SIDE_LOOKS, SIDE_ALIGN, SIDE_COLORS, SIDE_HEIGHTS, STARTS } = parts
   const v = settings.values,
     free = ['regular', 'classic'].includes(v.template)
   const set = (k, again) => x => {
@@ -96,8 +86,8 @@ export function buildForm(root, settings, book, picker, { changed, close }) {
     changed(again)
   }
   const font = (value, empty, on) => picker.field(value, empty, on)
-  const fields = createFields({ el, field, select, check, font })
-  const redraw = () => buildForm(root, settings, book, picker, { changed, close })
+  const fields = parts.createFields({ el, field, select, check, font })
+  const redraw = () => buildForm(root, settings, book, picker, parts, { changed, close })
   const more = (...fields) => {
     const own = fields.flat().filter(Boolean)
     if (!own.length) return null
@@ -193,7 +183,7 @@ export function buildForm(root, settings, book, picker, { changed, close }) {
         field('עיטור', select(h.deco, [['', 'כמו בכולן'], ...DECOS], own('deco'))),
         more(
           field('יישור', select(h.align, ALIGNS, own('align'))),
-          field('מתחילה', select(h.start, [['', 'בהמשך העמוד'], ...START_ON.slice(2)], own('start', true))),
+          field('מתחילה', select(h.start, [['', 'בהמשך העמוד'], ...STARTS], own('start', true))),
           h.start && field('נמוך מראש העמוד במ״מ', number(h.drop, 0, 150, 5, own('drop')))
         )
       )
@@ -201,7 +191,7 @@ export function buildForm(root, settings, book, picker, { changed, close }) {
   }
 
   const notes = () => {
-    // המקום ברשימה קובע את ברירת המחדל של המערכת, ולכן הסדר כאן זהה לזה של buildMeta
+    // המקום ברשימה קובע את ברירת המחדל של המערכת, ולכן הסדר כאן זהה לזה של העימוד (buildMeta)
     const list = [...book.systems].sort((a, b) => a.main - b.main)
     if (!list.some(s => s.id === system)) system = (list.find(s => s.count) || list[0])?.id
     const i = list.findIndex(s => s.id === system),
@@ -216,7 +206,7 @@ export function buildForm(root, settings, book, picker, { changed, close }) {
       settings.setSide(k, x)
       changed()
     }))
-    const L = buildMeta(book, settings).layout,
+    const L = parts.layoutOf(book, settings),
       sec = L.sections.find(x => x.systems[0] === s.id),
       margin = c.place === 'margin',
       bottom = c.place === 'bottom',
@@ -235,15 +225,15 @@ export function buildForm(root, settings, book, picker, { changed, close }) {
       return d
     }
     const places = () => {
-      const keys = new Map(list.map((x, n) => ['x' + (n + 1), roleKey(roleOf(x, n))])),
+      const keys = parts.keysOf(list),
         of = sec => list.find(x => x.id === sec.systems[0]) || null
-      return buildPlaces(el, L, sec => (of(sec) ? { name: title(of(sec)), color: of(sec).color || '#777' } : null), sec?.id, {
+      return parts.buildPlaces(el, L, sec => (of(sec) ? { name: title(of(sec)), color: of(sec).color || '#777' } : null), sec?.id, {
         choose: sec => {
           system = sec.systems[0]
           redraw()
         },
         done: () => {
-          settings.arrange(pageOf(L, keys), L.sections.filter(of).map(x => [of(x), x.position === 'hidden' ? { show: false } : { show: true, place: x.position, ...(x.marginSide && { marginSide: x.marginSide }) }]))
+          settings.arrange(parts.pageOf(L, keys), L.sections.filter(of).map(x => [of(x), x.position === 'hidden' ? { show: false } : { show: true, place: x.position, ...(x.marginSide && { marginSide: x.marginSide }) }]))
           changed(true)
         }
       })
@@ -253,8 +243,8 @@ export function buildForm(root, settings, book, picker, { changed, close }) {
       list.length > 1 && pick('מערכת', list.map(x => [x.id, title(x), x.color]), system, id => (system = id)),
       field('מוצגת בעימוד', check(c.show, own('show', true))),
       c.show && [
-        field('מקום', select(c.place, placesOf(v.template), own('place', true))),
-        field('ציון', select(c.mark, Object.entries(MARK_FORMATS).map(([k, m]) => [k, m.name]), own('mark', true))),
+        field('מקום', select(c.place, parts.placesOf(v.template), own('place', true))),
+        field('ציון', select(c.mark, MARKS, own('mark', true))),
         field('גופן', font(c.font, 'כמו בכתיבה', own('font'))),
         field('גודל', number(c.size, 5, 30, 0.5, own('size'))),
         bottom && v.template !== 'mb' && field('טורים', select(sec.columns, COLS, x => own('cols', true)(+x))),

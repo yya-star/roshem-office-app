@@ -5,6 +5,7 @@ import { Book, buildMeta, looksOf } from './book.js'
 import { Settings } from './settings.js'
 import { createBar } from '../features/templates/pane/designs.js'
 import { buildForm } from '../features/design-form/pane/form.js'
+import { PARTS } from '../features/design-form/pane/parts.js'
 import { Cursor } from './cursor.js'
 import { pageHeads } from './heads.js'
 import { imposeBooklet } from '../features/print/pane/booklet.js'
@@ -207,7 +208,7 @@ const rebuild = () => {
   userPrefs.prefs.colGrid = settings.values.colGrid ? 'on' : 'off'
   if (book.doc) meta = buildMeta(book, settings, flow)
 }
-const form = () => buildForm($('form'), settings, book, picker, { changed, close: () => toggle(false) })
+const form = () => buildForm($('form'), settings, book, picker, PARTS, { changed, close: () => toggle(false) })
 function changed(again) {
   rebuild()
   bar.paint()

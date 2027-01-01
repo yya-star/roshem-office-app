@@ -42,7 +42,7 @@
 				style = api.systemOf(note);
 			return {
 				'id': note.GetId(),
-				'style': style === styles.GetDefaultFootnoteText() ? '' : styles.Get_Name(style) || '',
+				'style': style === styles.GetDefaultFootnoteText() ? '' : api.styleName(styles, style),
 				'mark': note.IsCustomMarkFollows() && run ? typedMark(run) : '',
 				'markColor': hex(ref?.Color),
 				'markFont': ref?.RFonts.CS?.Name || '',

@@ -32,7 +32,8 @@ func TestFromRoshem(t *testing.T) {
 		files map[string]string
 		want  bool
 	}{
-		{"סגנון של רושם", map[string]string{"word/styles.xml": `<w:style><w:name w:val="כתביא – הערות א׳"/></w:style>`}, true},
+		{"סגנון של רושם", map[string]string{"word/styles.xml": `<w:style><w:name w:val="כתביא – הערות א׳"/></w:style>`, "customXml/item1.xml": meta}, true},
+		{"סגנון בשם הישן בלבד", map[string]string{"word/styles.xml": `<w:style><w:name w:val="כתביא – הערות א׳"/></w:style>`}, false},
 		{"רשימה בסוף", map[string]string{"word/document.xml": list, "customXml/item1.xml": meta}, true},
 		{"סימנייה דומה במסמך אחר", map[string]string{"word/document.xml": list}, false},
 		{"כבר הומר", map[string]string{"word/styles.xml": `<w:name w:val="רושם – הערות א׳"/>`, "word/document.xml": `<w:p/>`, "customXml/item1.xml": meta}, false},

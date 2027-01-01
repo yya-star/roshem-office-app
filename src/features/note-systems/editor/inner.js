@@ -10,7 +10,7 @@
 	const PREFIX = 'רושם בתוך הערה – ',
 		MAIN = 'הערות שוליים';
 
-	const ownName = (styles, id) => (id === styles.GetDefaultFootnoteText() ? MAIN : (styles.Get_Name(id) || '').replace(/^רושם – /, ''));
+	const ownName = (styles, id) => (id === styles.GetDefaultFootnoteText() ? MAIN : api.styleName(styles, id).replace(/^רושם – /, ''));
 
 	/** @returns {string|null} המערכת שהקטע שייך לה, או null כשהוא חלק רגיל מההערה */
 	api.innerOf = run => {
@@ -19,7 +19,7 @@
 			name = id && styles.Get_Name(id);
 		if (!name || !name.startsWith(PREFIX)) return null;
 		const own = name.slice(PREFIX.length);
-		return own === MAIN ? styles.GetDefaultFootnoteText() : styles.GetStyleIdByName('רושם – ' + own) || null;
+		return own === MAIN ? styles.GetDefaultFootnoteText() : api.styleOf(styles, own);
 	};
 
 	/** סגנון התו של המערכת, ואם אין – חדש */

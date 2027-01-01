@@ -68,7 +68,7 @@ func TestDamagedIsNotOpened(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "x.docx")
 	for _, data := range [][]byte{
 		[]byte("not a document"),
-		zipped(t, map[string]string{"word/styles.xml": `<w:name w:val="כתביא – הערות א׳"/>`}),
+		zipped(t, map[string]string{"word/styles.xml": `<w:name w:val="כתביא – הערות א׳"/>`, "customXml/item1.xml": `<ktavya xmlns="urn:ktavya:meta">{}</ktavya>`}),
 	} {
 		if err := os.WriteFile(file, data, 0o600); err != nil {
 			t.Fatal(err)

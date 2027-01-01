@@ -143,7 +143,7 @@ export function createFind(frame, on) {
     const styles = editor.styles(),
       used = new Set(on.texts().map(b => b.style)),
       paras = styles.para.filter(s => s.quick || used.has(s.id)).map(s => [s.id, s.name]),
-      chars = styles.char.filter(s => s.quick || /^רושם/.test(s.name)).map(s => [s.id, s.name]),
+      chars = styles.char.filter(s => s.quick || /^(רושם|כתביא)/.test(s.name)).map(s => [s.id, s.name]),
       fonts = on.fonts().map(f => [f, f])
     const pick = (target, key, name, options, map = v => v) =>
       select(el, options, target[key] ?? '', v => {

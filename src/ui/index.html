@@ -3,8 +3,25 @@
 <head>
 <meta charset="utf-8">
 <title>רושם</title>
+<script>
+// הדפדפן מבטל לפעמים טעינות כשהרשת במחשב מתחלפת, והחלון היה נשאר ריק. כאן בתוך הדף, כי גם קובץ של הגנה היה יכול לא להיטען.
+// רק הקבצים שכתובים בדף עצמו: הם נטענים לפני שיש מה לאבד
+addEventListener('error', e => {
+  const own = e.target, KEY = 'roshem-window-reloads'
+  if (!own.dataset || !('own' in own.dataset)) return
+  const again = +(sessionStorage.getItem(KEY) || 0)
+  if (again < 3) {
+    sessionStorage.setItem(KEY, again + 1)
+    setTimeout(() => location.reload(), again * 500)
+  } else if (own.tagName === 'SCRIPT') {
+    document.getElementById('start').hidden = true
+    document.getElementById('broken').hidden = false
+    document.getElementById('again').onclick = () => (sessionStorage.removeItem(KEY), location.reload())
+  }
+}, true)
+</script>
 <link rel="icon" href="roshem.ico">
-<link rel="stylesheet" href="host.css">
+<link rel="stylesheet" href="host.css" data-own>
 </head>
 <body>
 <main id="start" hidden>
@@ -19,6 +36,10 @@
   <section id="drafts" hidden><h2>מסמכים שלא נשמרו</h2><ul></ul></section>
   <section id="recent" hidden><h2>מסמכים אחרונים</h2><ul></ul></section>
 </main>
+<div id="broken" role="alert" hidden>
+  <p>חלק מהתוכנה לא נטען, ולכן החלון לא נפתח. המסמכים שלכם לא השתנו.</p>
+  <button id="again">ניסיון חוזר</button>
+</div>
 <div id="work" hidden>
   <div id="writing"><div id="editor"></div></div>
 </div>
@@ -46,7 +67,7 @@
   </form>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script src="/web-apps/apps/api/documents/api.js"></script>
-<script src="ui/host.js" type="module"></script>
+<script src="/web-apps/apps/api/documents/api.js" data-own></script>
+<script src="ui/host.js" type="module" data-own></script>
 </body>
 </html>

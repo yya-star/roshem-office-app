@@ -308,6 +308,10 @@ async function ready() {
       if (hint) toast(hint)
     }, 1500)
   toPane({ type: 'settings', text: editor.settings(), title: doc.name.replace(/\.\w+$/, '') })
+  editor.settingsUndone(text => {
+    marked = '' // עד שהחלונית תענה: שמירה בינתיים לא תחזיר את מה שבוטל
+    toPane({ type: 'settings', text, undone: true })
+  })
   toPane({ type: 'fonts', list: fonts })
   const names = knownNames(fonts)
   if (names !== null) toPane({ type: 'names', css: names })
@@ -664,8 +668,10 @@ addEventListener('message', async e => {
   } else if (m.type === 'save') {
     if (editor) save()
   } else if (m.type === 'settings') {
+    // תשובה על ביטול: בינתיים אפשר היה לבטל עוד, ואז תבוא עוד אחת
+    if (m.undone && editor.settings() !== m.text) return
     marked = m.marked
-    editor?.setSettings(stamped ? marked : m.text, m.quiet)
+    editor?.setSettings(stamped ? marked : m.text, m.quiet, m.joined)
   }
   else if (m.type === 'close') setMode('write')
   else if (m.type === 'toggle') toggle(m.mode)
@@ -674,6 +680,7 @@ addEventListener('message', async e => {
     extras.mode(mode, designing)
   }
   else if (m.type === 'say') toast(m.text)
+  else if (m.type === 'undo') m.redo ? api.Redo() : api.Undo()
   else if (m.type === 'asked') toEditor() // חלון של העימוד נסגר
   else if (m.type === 'resend') {
     // אותו מסמך שוב, ולא מסמך אחר: מה שלא השתנה יישאר כמו שהוא

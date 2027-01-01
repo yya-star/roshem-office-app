@@ -125,7 +125,7 @@ const clean = v => {
 }
 
 export class Settings {
-  /** @param {(text: string, quiet: boolean, marked: string) => void} store שמירה במסמך. marked – אותו טקסט עם הגרסה של המנוע, למסמך שהמשתמש שומר
+  /** @param {(text: string, quiet: boolean, marked: string, why?: { undone?: boolean, joined?: boolean }) => void} store שמירה במסמך. marked – אותו טקסט עם הגרסה של המנוע, למסמך שהמשתמש שומר
    * @param {(message: any) => void} send אל החלון של התוכנה @param {string} [engine] הגרסה של מנוע העימוד */
   constructor(store, send, engine = '') {
     this.store = store
@@ -143,20 +143,20 @@ export class Settings {
   }
 
   /** ההגדרות של המסמך שנפתח; מסמך בלי הגדרות מקבל את האחרונות */
-  open(text) {
+  open(text, undone = false) {
     const own = parse(text)
     this.foreign = Object.fromEntries(Object.entries(own || {}).filter(([k]) => !Object.hasOwn(DEFAULTS, k)))
     if (!own) return this.save(true)
     this.values = clean(own)
     // הרשומה כמו שהיא בקובץ: שמירה של מסמך שההגדרות שלו לא השתנו רק מוסיפה את הגרסה
-    this.store(text, true, this.marked(own, text))
+    this.store(text, true, this.marked(own, text), { undone })
   }
 
-  save(quiet = false) {
+  save(quiet = false, why = {}) {
     const text = JSON.stringify(this.values)
     if (!quiet) setPref(KEY, text)
     const all = { ...this.values, ...this.foreign }
-    this.store(JSON.stringify(all), quiet, this.marked(all))
+    this.store(JSON.stringify(all), quiet, this.marked(all), why)
   }
 
   /** סימון שכבר יש במסמך נשאר, גם של מנוע שאין כאן */
@@ -309,6 +309,6 @@ export class Settings {
         const [template, name] = k.split('|')
         if (name === from) systems[template + '|' + to] = systems[k]
       }
-    this.save()
+    this.save(false, { joined: true })
   }
 }

@@ -40,7 +40,7 @@ function parts(zip) {
     const second = await ed.evaluate(() => { const b = RoshemEditor.texts().filter(x => !x.sys)[1]; RoshemEditor.place({ id: b.id, unit: 5 }); return b.text })
     await page.evaluate(() => RoshemHost.ornament()); await wait(1200)
     const offered = await page.evaluate(() => { const n = {}, s = document.querySelector('dialog.ornaments select'); for (const o of s.options) { s.value = o.value; s.dispatchEvent(new Event('change')); n[o.textContent] = document.querySelectorAll('dialog.ornaments .ornament').length } s.selectedIndex = 0; s.dispatchEvent(new Event('change')); return n })
-    ok('the library is here, by kind', Object.keys(offered).length === 4 && Object.values(offered).every(n => n > 5), offered)
+    ok('the library is here, by kind', Object.keys(offered).length === 5 && Object.entries(offered).every(([name, n]) => name === 'העיטורים שלי' ? !n : n > 5), offered)
     ok('every one has a name and a drawing', await page.evaluate(async () => { const all = [...document.querySelectorAll('dialog.ornaments .ornament')]; await Promise.all(all.map(b => b.querySelector('img').decode())); return all.every(b => b.title && b.querySelector('img').naturalWidth > 0) }))
     await page.screenshot({ path: path.join(out, 'ornaments.png') })
     const ratio = await page.evaluate(() => { const b = document.querySelectorAll('dialog.ornaments .ornament')[1], [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(decodeURIComponent(b.querySelector('img').src)); return h / w })

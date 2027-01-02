@@ -6,6 +6,7 @@ import { reloadIfBroken } from './reload.js'
 import { addTab, label, HIDDEN } from './tab.js'
 import { addPane } from './pane-frame.js'
 import { paneFor } from './engine.js'
+import { createOrnaments } from '../features/ornaments/window/ornaments.js'
 import { addExtras } from './extras.js'
 import { dates } from '../features/toolbox/window/tools.js'
 import { createAutosave } from '../features/autosave/window/autosave.js'
@@ -283,13 +284,14 @@ async function ready() {
   window.RoshemHost.copy = copies.make
   const join = createJoin({ doc: () => doc, editor, pane: PANE, toast, back: toEditor })
   window.RoshemHost.join = join.add
+  const ornament = (window.RoshemHost.ornament = createOrnaments({ editor: () => editor, toast, back: toEditor }))
   const desk = createDesk({ editor, systems: () => systems, label, toast, back: toEditor, go: at => editor.place(at) })
   const folder = createFolder({ doc: () => doc, editor, toast, back: toEditor })
   tab = addTab(frame, { folder: folder.open, desk: desk.open, autosave: () => autosaves, setAutosave: on => {
     autosaves = on
     setPref('roshem-autosave', on ? '1' : '0')
     toast(!on ? 'המסמך יישמר לקובץ רק כששומרים' : doc.saved ? 'המסמך יישמר לקובץ לבד, כל כמה דקות' : 'המסמך יישמר לקובץ לבד, אחרי השמירה הראשונה')
-  }, join: join.pick, typed: createTyped({ editor, systems: () => systems, label, toast, back: toEditor }).open, presets: PRESETS, copy: copies.save, split: split.open, styled: styled.open, create, open: pick, saveAs: () => save(true), mode: setMode, roshem, template: value => toPane({ type: 'template', value }), design, print: () => print('print'), booklet: () => print('booklet'), addSystem, editSystem, addNote, moveNote, moveMark, ...tools })
+  }, join: join.pick, typed: createTyped({ editor, systems: () => systems, label, toast, back: toEditor }).open, presets: PRESETS, copy: copies.save, split: split.open, styled: styled.open, create, open: pick, saveAs: () => save(true), mode: setMode, roshem, template: value => toPane({ type: 'template', value }), design, print: () => print('print'), booklet: () => print('booklet'), addSystem, editSystem, addNote, moveNote, moveMark, ornament, ...tools })
   const views = { office: () => setMode('write'), roshem, beside: () => setMode('side') }
   viewSwitch = addSwitch(frame, { ...views, mode: setMode, notes: () => openNotes(!kept.notes) })
   openNotes(!!kept.notes)

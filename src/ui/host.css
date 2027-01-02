@@ -57,6 +57,12 @@ dialog.tool .scope { color: #666; font-size: 13px; }
 .chars button:hover { background: #eef2f7; }
 dialog.tool:has(pre) { width: min(860px, 92vw); }
 dialog.tool pre { white-space: pre-wrap; max-height: 66vh; overflow: auto; margin: 0; }
+dialog.ornaments { width: min(620px, 94vw); }
+.ornament-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; height: 40vh; overflow: auto; align-content: start; }
+.ornament { height: 76px; padding: 6px; border: 1px solid #e0e4e9; border-radius: 5px; background: #fff; cursor: pointer; }
+.ornament:hover { border-color: #2b4a6f; }
+.ornament[aria-selected=true] { border-color: #2b4a6f; box-shadow: inset 0 0 0 1px #2b4a6f; }
+.ornament img { width: 100%; height: 100%; object-fit: contain; }
 dialog.lists { width: min(820px, 94vw); }
 dialog.lists button:not(.ends button) { font: inherit; padding: 3px 9px; border: 1px solid #c8ccd2; border-radius: 4px; background: #fff; cursor: pointer; }
 dialog.lists button:disabled { color: #aaa; cursor: default; }

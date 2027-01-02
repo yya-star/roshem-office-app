@@ -32,7 +32,7 @@ export function addTab(frame, act) {
   button(at('clean'), 'btn-clearstyle', 'ניקוי טקסט', 'ניקוד, טעמים, גרשיים, מקפים ורווחים', act.clean)
   button(at('brackets'), 'btn-controls', 'סוגריים', 'עיצוב הסוגריים, הפיכתם להערות ובחזרה', act.brackets)
   button(at('lead'), 'btn-dropcap', 'מילים ראשונות', 'עיצוב המילים הראשונות של כל פסקה או הערה', act.lead)
-  const insert = button(at('insert'), 'btn-symbol', 'הוספה', 'כותרת צד, ערך למפתח, תווים מיוחדים ותאריך עברי', null, { menu: true, split: false })
+  const insert = button(at('insert'), 'btn-symbol', 'הוספה', 'כותרת צד, ערך למפתח, תווים מיוחדים, עיטור ותאריך עברי', null, { menu: true, split: false })
   insert.setMenu(new Common.UI.Menu({ items: OWN }))
   insert.menu.on('item:click', (m, i) => (OWN.some(x => x.value === i.value) ? act[i.value]() : act.insert(i.caption)))
   insert.menu.on('show:before', () => {
@@ -127,7 +127,8 @@ export function addTab(frame, act) {
 const OWN = [
   { caption: 'כותרת צד', value: 'sideHead' },
   { caption: 'ערך למפתח העניינים…', value: 'terms' },
-  { caption: 'תווים מיוחדים…', value: 'chars' }
+  { caption: 'תווים מיוחדים…', value: 'chars' },
+  { caption: 'עיטור…', value: 'ornament' }
 ]
 
 const TEMPLATES = { regular: 'עימוד רגיל', classic: 'ספר קלאסי – הערות בשני טורים', mb: 'משנה ברורה', 'mb:print': 'משנה ברורה – כמו בספר מודפס', sa: 'שולחן ערוך', gemara: 'דף גמרא', parallel: 'טקסט מקביל – הערות מול הפסקה', 'gemara:nehardea': 'גמרא, נהרדעא', 'sa:friedman': 'שולחן ערוך, פריעדמאן' }

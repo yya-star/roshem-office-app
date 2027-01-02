@@ -48,6 +48,7 @@
   "findwild": { "args": ["clean.docx", "@out"] },
   "savedsearch": { "args": ["clean.docx", "@out"] },
   "replacelists": { "args": ["clean.docx", "@out"] },
+  "ornament": { "args": ["clean.docx", "@out"] },
   "sharedfind": { "args": ["@out"] },
   "formalone": { "args": [] },
   "design": { "args": ["clean.docx", "@out"] },

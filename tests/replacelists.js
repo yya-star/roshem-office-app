@@ -47,6 +47,8 @@ const item = (id, name, pairs, more = {}) => ({ format: 'roshem-item', v: 1, kin
     await choose('ניקוי')
     ok('with their rows', same(await rows(), given.item.data.pairs.map(p => [!p.off, p.find, p.replace])), await rows())
     await choose('סדר')
+    const dirs = i => page.evaluate(i => { const r = document.querySelectorAll('dialog.lists .list-row')[i], wild = r.querySelectorAll('.list-checks input')[2], of = () => r.querySelector('input[type=text]').dir, out = [of()]; wild.click(); out.push(of()); wild.click(); return [...out, of()].join() }, i)
+    ok('a pattern reads from the left', (await dirs(6)) === 'ltr,auto,ltr' && (await dirs(0)) === 'auto,ltr,auto', [await dirs(6), await dirs(0)])
     await page.screenshot({ path: path.join(out, 'replacelists.png') })
     await click('החלפה בחיבור')
     ok('in order, each on the result of the one before', same(await body(), ['ארז תאנה הרימון זית', '12 שקד']), await body())

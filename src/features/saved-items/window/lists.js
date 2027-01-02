@@ -41,12 +41,16 @@ export function createLists(on) {
 
     function row(pair, i) {
       const n = `, שורה ${i + 1}`
-      const text = (key, label) => el('input', { type: 'text', dir: 'auto', value: pair[key] || '', placeholder: label, 'aria-label': label + n, spellcheck: false, oninput: e => (pair[key] = e.target.value) })
+      // סימני התבנית מתהפכים בשדה מימין לשמאל, כמו בחלון החיפוש
+      const dir = () => (pair.options?.wild ? 'ltr' : 'auto')
+      const text = (key, label) => el('input', { type: 'text', dir: dir(), value: pair[key] || '', placeholder: label, 'aria-label': label + n, spellcheck: false, oninput: e => (pair[key] = e.target.value) })
       const check = ([key, label]) => el('label', {}, el('input', { type: 'checkbox', checked: pair.options?.[key] === true, onchange: e => {
         const { [key]: _, ...rest } = pair.options || {}
         pair.options = e.target.checked ? { ...rest, [key]: true } : rest
         if (!Object.keys(pair.options).length) delete pair.options
+        for (const input of fields) input.dir = dir()
       } }), label)
+      const fields = [text('find', 'חיפוש'), text('replace', 'החלפה ב…')]
       const move = d => () => {
         ;[pairs[i], pairs[i + d]] = [pairs[i + d], pairs[i]]
         paint()
@@ -58,8 +62,7 @@ export function createLists(on) {
           if (e.target.checked) delete pair.off
           else pair.off = true
         } }),
-        text('find', 'חיפוש'),
-        text('replace', 'החלפה ב…'),
+        ...fields,
         el('span', { class: 'list-checks' }, CHECKS.map(check)),
         button('↑', 'למעלה', move(-1), { disabled: !i, 'aria-label': 'למעלה' + n }),
         button('↓', 'למטה', move(1), { disabled: i === pairs.length - 1, 'aria-label': 'למטה' + n }),

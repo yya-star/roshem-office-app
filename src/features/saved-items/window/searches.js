@@ -6,7 +6,7 @@ import { listItems, newId, removeItem, saveItem } from './items.js'
 
 /**
  * @param {any} frame החלון של העורך
- * @param {{ button: any, toast: (t: string) => void, now: () => { find: string, replace?: string, options: any, format: boolean }, load: (data: any) => void }} on
+ * @param {{ button: any, toast: (t: string) => void, now: () => { find: string, replace?: string, options: any, format: boolean }, load: (data: any) => void, lists: () => void }} on
  */
 export function createSaved(frame, on) {
   const el = builder(frame.document),
@@ -48,7 +48,8 @@ export function createSaved(frame, on) {
       }),
       entries.length ? null : el('small', {}, 'עוד אין חיפושים שמורים.'),
       unread ? el('small', {}, `עוד ${unread} קבצים בתיקייה לא הוצגו`) : null,
-      el('div', { class: 'rf-row' }, name, on.button('שמירה', 'שמירת החיפוש שבשדות: הטקסט, ההחלפה והאפשרויות', () => act(keep)))
+      el('div', { class: 'rf-row' }, name, on.button('שמירה', 'שמירת החיפוש שבשדות: הטקסט, ההחלפה והאפשרויות', () => act(keep))),
+      on.button('רשימות החלפה…', 'כמה החלפות בשם אחד, שמתבצעות ומתבטלות יחד', on.lists)
     ]
     box.replaceChildren(...rows.filter(Boolean))
   }
@@ -61,7 +62,7 @@ export function createSaved(frame, on) {
     if (!title) return name.focus()
     const old = own.find(e => e.item.name === title)
     if (old && !confirm(`כבר יש חיפוש בשם "${title}". להחליף אותו?`)) return
-    const copied = await saveItem(old || null, changeItem(old?.item || newItem('search', newId(), title, {}), { data: { find, replace, options: itemOptions(options) } }))
+    const { copied } = await saveItem(old || null, changeItem(old?.item || newItem('search', newId(), title, {}), { data: { find, replace, options: itemOptions(options) } }))
     name.value = ''
     on.toast(copied ? 'החיפוש הזה השתנה בינתיים בתוכנה אחרת. השינוי שלכם נשמר לצידו, עם "(עותק)" בשם' : 'החיפוש נשמר: ' + title + (format ? '. העיצוב שנבחר לא נשמר' : ''))
   }

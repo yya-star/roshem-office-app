@@ -25,15 +25,13 @@ export async function listItems(kind) {
   return { entries: entries.sort((a, b) => a.item.name.localeCompare(b.item.name, 'he')), unread }
 }
 
-/** @param {Entry | null} entry הפריט שהשתנה, או null לפריט חדש @returns {Promise<boolean>} האם נשמר כעותק */
+/** @param {Entry | null} entry הפריט שהשתנה, או null לפריט חדש @returns {Promise<{ file: string, copied: boolean }>} copied – הקובץ השתנה בינתיים, והשינוי שלנו נשמר לצידו */
 export async function saveItem(entry, item) {
   try {
-    await ask('POST', item.kind, entry || {}, writeItem(item))
-    return false
+    return { ...(await ask('POST', item.kind, entry || {}, writeItem(item))), copied: false }
   } catch (e) {
     if (e.status !== CHANGED) throw e
-    await ask('POST', item.kind, {}, writeItem({ ...item, id: newId(), name: item.name + ' (עותק)' }))
-    return true
+    return { ...(await ask('POST', item.kind, {}, writeItem({ ...item, id: newId(), name: item.name + ' (עותק)' }))), copied: true }
   }
 }
 

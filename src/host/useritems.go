@@ -23,7 +23,7 @@ const (
 )
 
 // הסוג של הפריט ← התיקייה שלו
-var itemFolders = map[string]string{"search": "searches"}
+var itemFolders = map[string]string{"search": "searches", "replacements": "replacements"}
 
 var (
 	errItemBad     = errors.New("הפריט אינו תקין")

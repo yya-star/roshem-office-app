@@ -56,6 +56,16 @@ const item = (id, name, pairs, more = {}) => ({ format: 'roshem-item', v: 1, kin
     await ed.evaluate(() => Asc.editor.Undo()); await wait(600)
     ok('one undo takes back all of it', same(await all(), was), await body())
 
+    // החלפה שמורידה הערה, ואחריה החלפה שמחפשת את הטקסט שהיה בה
+    const notes = list => list.filter(x => x[0] === 'n').length
+    await choose('רשימה חדשה'); await click('הוספת שורה'); await set(0, 0, '^f'); await set(1, 0, 'אלון'); await set(1, 1, 'ברוש'); await click('החלפה בחיבור')
+    ok('a note that was removed is not searched again', notes(was) > 0 && notes(await all()) === 0 && (await body())[0].startsWith('ברוש '), [notes(was), notes(await all()), await toast()])
+    await ed.evaluate(() => Asc.editor.Undo()); await wait(800)
+    ok('and one undo brings it back', same(await all(), was), notes(await all()))
+    await ed.evaluate(() => Asc.editor.Redo()); await wait(800)
+    ok('and redo takes it again', notes(await all()) === 0)
+    await ed.evaluate(() => Asc.editor.Undo()); await wait(800)
+
     // בלי מה להחליף אין צעד ביטול
     await choose('רשימה חדשה'); await set(0, 0, 'קקקק'); await set(0, 1, 'x')
     const steps = () => ed.evaluate(() => AscCommon.History.Index), at = await steps()

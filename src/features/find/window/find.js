@@ -3,6 +3,8 @@
 import { pref, setPref } from '../../../shared/prefs.js'
 import { builder, select } from '../../../shared/dom.js'
 import { createSaved } from '../../saved-items/window/searches.js'
+import { createLists } from '../../saved-items/window/lists.js'
+import { runPairs } from './pairs.js'
 import { FIND_SPECIALS, REPLACE_SPECIALS, PatternError, isWild, search, invalid, active, replaceEdits, lengthAfter } from './match.js'
 
 const SHOWN = 200 // תוצאות ברשימה
@@ -10,7 +12,7 @@ const MARKED = 3000 // תוצאות שמסומנות על הדף
 
 /**
  * @param {any} frame החלון של העורך
- * @param {{ editor: any, texts: (look?: boolean) => any[], systems: () => any[], label: (s: any) => string, fonts: () => string[], marked: (hits: any[]) => void, moved: () => void, toast: (t: string) => void, closed: () => void }} on
+ * @param {{ editor: any, texts: (look?: boolean) => any[], systems: () => any[], label: (s: any) => string, fonts: () => string[], marked: (hits: any[]) => void, moved: () => void, toast: (t: string) => void, closed: () => void, back: () => void }} on
  */
 export function createFind(frame, on) {
   const el = builder(frame.document),
@@ -95,6 +97,11 @@ export function createFind(frame, on) {
   const saved = createSaved(frame, {
     button,
     toast: on.toast,
+    lists: createLists({ toast: on.toast, back: on.back, run(pairs) {
+      const done = runPairs(editor, pairs)
+      run()
+      return done
+    } }),
     now: () => ({ find: q.value, replace: replaceRow.hidden ? undefined : r.value, options: o, format: active(o.fmt) || styling() }),
     load({ find, replace, options }) {
       Object.assign(o, options, { regex: false })

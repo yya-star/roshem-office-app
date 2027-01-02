@@ -447,6 +447,8 @@
 			for (let i = edits.length; i--; ) if (one(typeof edits[i]['note'] === 'number' ? { ...edits[i], 'note': made[edits[i]['note']] } : edits[i])) done++;
 			doc.RemoveSelection();
 		} finally {
+			// הערה שירדה נשארת ברשימה השמורה עד הצעד הבא, ובתוך together אין צעד כזה
+			doc.ClearListsCache();
 			doc.Recalculate();
 			doc.FinalizeAction();
 		}
@@ -454,6 +456,19 @@
 		if (back) api['place'](back);
 		doc.UpdateInterface();
 		return done;
+	};
+
+	/** כל השינויים ש־fn עושה, גם בכמה קריאות ל־change, הם פעולה אחת @param {() => void} fn */
+	api['together'] = fn => {
+		const doc = logic();
+		if (!doc.CanEdit()) return;
+		// בסוג הזה פעולה שבתוך פעולה לא פותחת צעד ביטול משלה (IsMultiplePointAction בעורך)
+		doc.StartAction(AscDFH.historydescription_Document_InsertTextFromFile);
+		try {
+			fn();
+		} finally {
+			doc.FinalizeAction();
+		}
 	};
 
 	/** גופן שאין בחיבור עוד לא נטען, ובלי זה הטקסט נמדד ומצויר בגופן אחר. נקרא לפני change. גופן שלא מגיע לא עוצר את השינוי @param {string[]} names */

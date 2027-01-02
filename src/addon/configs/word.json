@@ -20,6 +20,7 @@
 			"../features/page-edit/editor/size.js",
 			"../features/page-edit/editor/header.js",
 			"../features/join-files/editor/join.js",
+			"../features/ornaments/editor/picture.js",
 			"word/settings.js"
 		]
 	}

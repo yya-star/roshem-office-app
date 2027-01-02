@@ -2,6 +2,7 @@
 // חיפוש והחלפה, בסרגל הצד של העורך במקום החיפוש שלו
 import { pref, setPref } from '../../../shared/prefs.js'
 import { builder, select } from '../../../shared/dom.js'
+import { createSaved } from '../../saved-items/window/searches.js'
 import { FIND_SPECIALS, REPLACE_SPECIALS, PatternError, isWild, search, invalid, active, replaceEdits, lengthAfter } from './match.js'
 
 const SHOWN = 200 // תוצאות ברשימה
@@ -62,6 +63,9 @@ export function createFind(frame, on) {
     // שתי שפות של תבניות, ורק אחת מהן פועלת
     if (on && key === 'wild') o.regex = false
     if (on && key === 'regex') o.wild = false
+    keepTicks()
+  }
+  function keepTicks() {
     shownTicks()
     const { where, fmt, ...keep } = o
     setPref('roshem-find', JSON.stringify(keep))
@@ -88,6 +92,23 @@ export function createFind(frame, on) {
       if (!format.hidden) buildFormat()
       shownFormat()
     }, { class: 'rf-btn rf-toggle' })
+  const saved = createSaved(frame, {
+    button,
+    toast: on.toast,
+    now: () => ({ find: q.value, replace: replaceRow.hidden ? undefined : r.value, options: o, format: active(o.fmt) || styling() }),
+    load({ find, replace, options }) {
+      Object.assign(o, options, { regex: false })
+      keepTicks()
+      for (const t of [o.fmt, look]) for (const k in t) delete t[k]
+      if (!format.hidden) buildFormat()
+      shownFormat()
+      q.value = find
+      r.value = replace ?? ''
+      setReplace(replace !== undefined)
+      run()
+      q.focus()
+    }
+  })
   const replaceRow = el('div', { class: 'rf-replace' }, el('div', { class: 'rf-row' }, r, specials(r, REPLACE_SPECIALS)), el('div', { class: 'rf-row' }, button('החלפה', 'החלפת התוצאה המסומנת ומעבר לבאה (Enter)', () => replaceOne()), button('החלפת הכול', 'כל התוצאות בפעולה אחת, ש־Ctrl+Z מבטל', () => replaceAll())))
   const tabs = [
     ['חיפוש', false, 'חיפוש (Ctrl+F)'],
@@ -102,8 +123,9 @@ export function createFind(frame, on) {
     el('div', { class: 'rf-head' }, el('span', { role: 'tablist' }, tabs), button('✕', 'סגירה (Esc)', () => on.closed(), { class: 'rf-close' })),
     el('div', { class: 'rf-row' }, q, specials(q, FIND_SPECIALS)),
     replaceRow,
-    el('div', { class: 'rf-row' }, where, formatButton),
+    el('div', { class: 'rf-row' }, where, formatButton, saved.toggle),
     format,
+    saved.box,
     el(
       'div',
       { class: 'rf-ticks' },

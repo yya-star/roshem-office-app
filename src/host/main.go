@@ -436,6 +436,9 @@ func (h *host) routes() http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		private.HandleFunc(method+" /api/items/{kind}", h.items)
+	}
 	private.HandleFunc("GET /api/doc/{id}/versions", func(w http.ResponseWriter, r *http.Request) {
 		d := h.doc(r)
 		if d == nil {

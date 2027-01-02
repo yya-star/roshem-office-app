@@ -1,0 +1,12 @@
+{
+  "name": "הפריטים של המשתמש",
+  "what": "חיפושים שמורים, בתיקייה משותפת עם רושם ועם וורדקראפט",
+  "tests": [
+    "savedsearch"
+  ],
+  "host": [
+    "useritems.go",
+    "useritems_test.go"
+  ],
+  "uses": []
+}

@@ -8,5 +8,5 @@
     "findwild"
   ],
   "host": [],
-  "uses": []
+  "uses": ["saved-items"]
 }
